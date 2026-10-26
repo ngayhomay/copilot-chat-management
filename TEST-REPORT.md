@@ -35,6 +35,11 @@ uv run scripts/package-release.py
 
 Use `CHROMIUM_EXECUTABLE` for an installed browser. Focused `CASE_NAME`, `CASE_START` or `CASE_LIMIT` runs do not replace the full release suite. An empty selection fails. CI repeats the build, logic, browser and package checks on Ubuntu; its actual status must be read from GitHub, not inferred from local results.
 
+The first GitHub run passed build and all 170 logic tests, then failed browser
+installation because `ubuntu-latest` selected Ubuntu 26.04, unsupported by the
+pinned Playwright 1.58.0. CI is pinned to supported Ubuntu 24.04; this changes
+only the verification environment, not userscript behavior.
+
 ## Historical local 2.2.6 preparation
 
 ## Current verification on Windows
