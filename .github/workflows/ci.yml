@@ -1,0 +1,39 @@
+name: Verify userscript
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.3"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: astral-sh/setup-uv@v6
+      - name: Build source modules
+        run: bun run build
+      - name: Syntax and logic
+        run: |
+          node --check M365-Copilot-Exporter-2.3.0.user.js
+          node --test tests/*.test.cjs
+      - name: Install synthetic-test browser
+        run: uv run --with playwright==1.58.0 playwright install --with-deps chromium
+      - name: Browser workflows without live tenant
+        run: uv run tests/browser_225.py
+      - name: Package and verify download artifacts
+        run: uv run scripts/package-release.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-verification
+          path: |
+            dist/
+            tests/browser-evidence/current/

@@ -1,0 +1,9 @@
+dist/
+.venv/
+__pycache__/
+*.pyc
+.release-work/
+.omo/
+tests/browser-evidence/current/
+.DS_Store
+Thumbs.db

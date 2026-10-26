@@ -1,0 +1,24 @@
+M365 Copilot Exporter - third-party notices
+
+This community build adapts the supplied M365 Copilot Exporter 2.0.3 and
+M365 Copilot Chat Conversation Exporter 1.0.42, as recorded in the embedded
+userscript license. New adaptation code is distributed under the same MIT terms.
+
+M365 Copilot Exporter
+Copyright (c) 2025 ganyuke
+Project: https://github.com/ganyuke/copilot-exporter
+License: https://github.com/ganyuke/copilot-exporter/blob/master/LICENSE
+
+M365 Copilot Chat Conversation Exporter
+Copyright (c) 2026 Tim Moss
+Project: https://github.com/site-speed/M365-Copilot-Chat-Export-userscript
+License: https://github.com/site-speed/M365-Copilot-Chat-Export-userscript/blob/main/LICENSE
+
+The supplied 1.0.42 project also acknowledges related MIT projects by
+Ingo Muschenetz, ganyuke and NoahTheGinger:
+https://github.com/site-speed/M365-Copilot-Chat-Export-userscript#acknowledgements
+
+The complete MIT permission and warranty notice is in LICENSE and embedded
+in the distributed userscript. Keep those notices with redistributed copies.
+Microsoft and product names remain the property of their respective owners.
+This repository is not an official Microsoft or upstream release.

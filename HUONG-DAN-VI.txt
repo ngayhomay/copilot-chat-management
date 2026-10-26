@@ -1,0 +1,20 @@
+M365 Copilot Exporter 2.3.0
+
+CÀI ĐẶT
+Thay toàn bộ mã trong Tampermonkey Editor bằng M365-Copilot-Exporter-2.3.0.user.js hoặc Copilot-2.3.0.txt, Save, chỉ bật một exporter và Ctrl+F5 trang Copilot.
+
+PRUNE ALL
+Bấm Prune all, sau đó bấm Accept. Không review từng chat, không đếm records, không gõ cụm xác nhận, không so sánh nội dung và không backup.
+Hộp Accept hiện số chat và phạm vi thực tế. Nếu API trả rỗng, có thể dùng các ID đã biết; không cam kết đó là toàn bộ lịch sử tài khoản.
+Prune all bỏ qua bộ lọc và các dòng đang chọn. Cancel không xóa. Stop after current dừng sau request hiện tại.
+
+DELETE SELECTED
+Giữ nguyên review trên 10 records, kiểm tra nội dung và xác nhận hai lần. Có backup hoặc không backup như trước.
+
+LƯU Ý
+Restore cục bộ không hoàn tác xóa trên Copilot. Xem TEST-REPORT.md cho kết quả kiểm thử thực tế; bằng chứng giả lập lịch sử không xác nhận bản 2.3.0 hoặc tenant thật của bạn.
+
+TÀI LIỆU
+README.md: mục đích và lợi ích. docs/ARCHITECTURE.md: kiến trúc và luồng dữ liệu.
+docs/USAGE.md: hướng dẫn và xử lý lỗi. TEST-REPORT.md: kết quả kiểm thử thực tế.
+GitHub: https://github.com/ngayhomay/copilot-chat-management

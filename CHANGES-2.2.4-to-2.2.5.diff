@@ -1,0 +1,405 @@
+--- 2.2.4.user.js
++++ 2.2.5.user.js
+@@ -1,8 +1,8 @@
+ // ==UserScript==
+ // @name         M365 Copilot Exporter
+ // @namespace    ganyuke
+-// @version      2.2.4
+-// @description  Copilot backup with linked HTML review, Markdown, API logs, offline import, and reviewed deletion with two confirmations. Native server history restore is not implemented.
++// @version      2.2.5
++// @description  Copilot backup with HTML, Markdown, API logs and offline import. Selected delete uses two confirmations; prune uses one Accept without content review or backup. Native server history restore is not implemented.
+ // @author       ganyuke; Tim Moss; custom merged maintenance
+ // @license      MIT
+ // @match        https://m365.cloud.microsoft/*
+@@ -60,7 +60,7 @@
+ 
+ (function () {
+ "use strict";
+-const EXPORTER_VERSION = "2.2.4";
++const EXPORTER_VERSION = "2.2.5";
+ const OFFLINE_MODE = false;
+ /* Authentication, discovery and explicitly requested deletion adapted from the MIT-licensed
+  * exporters by ganyuke (2.0.3) and Tim Moss (1.0.42). Tokens stay in memory. */
+@@ -930,16 +930,26 @@
+       return null;
+     }
+ 
+-    async function deleteConversation(id, { accountGuard } = {}) {
++    const deleteIdKey = id => /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id) ? id.toLowerCase() : id;
++    function canAttemptDelete(id) {
++      refreshIdentity();
++      return !!accountScope && !!cleanId(id) && !deleteAttempts.has(accountScope + "\u0000" + deleteIdKey(id));
++    }
++    async function deleteConversation(id, { accountGuard, shouldStop } = {}) {
++      const checkStop = () => {
++        if (shouldStop?.() === true) throw Object.assign(makeError("Prune cancelled before a delete request was sent.", "CANCELLED"), {postSent: false});
++      };
++      checkStop();
+       const conversationId = cleanId(id);
+       if (!conversationId) throw makeError("Invalid conversation ID.", "INVALID_ID");
+       if (!nativeFetch) throw makeError("This browser does not provide fetch.", "FETCH_UNAVAILABLE");
+       let auth;
+       try { auth = await guardedAuth(accountGuard); }
+-      catch (error) { addLog({ kind: "event", operation: "DeleteConversation", conversationId, outcome: "blocked", errorCode: error.code || "AUTH_UNAVAILABLE" }); throw error; }
+-      const attemptKey = accountScope + "\u0000" + conversationId;
++      catch (error) { error.postSent = false; addLog({ kind: "event", operation: "DeleteConversation", conversationId, outcome: "blocked", errorCode: error.code || "AUTH_UNAVAILABLE" }); throw error; }
++      checkStop();
++      const attemptKey = accountScope + "\u0000" + deleteIdKey(conversationId);
+       if (deleteAttempts.has(attemptKey)) {
+-        throw makeError("A delete request for this conversation was already sent in this account session. Check its server state before a new review after refreshing the page.", "DELETE_ALREADY_ATTEMPTED");
++        throw Object.assign(makeError("A delete request for this conversation was already sent in this account session. Check its server state before a new review after refreshing the page.", "DELETE_ALREADY_ATTEMPTED"), {postSent: false});
+       }
+       const revision = accountRevision;
+       const headers = requestHeaders(auth, "DeleteConversation");
+@@ -963,6 +973,7 @@
+       };
+       // Record before calling fetch: synchronous errors and lost responses may
+       // still mean the request reached Microsoft. Never replay automatically.
++      checkStop();
+       deleteAttempts.add(attemptKey);
+       try {
+         response = await nativeFetch(`${BASE}/DeleteConversation`, {
+@@ -1011,9 +1022,9 @@
+         }
+         return result;
+       } catch (error) {
+-        if (error.code) throw error;
++        if (error.code) { error.postSent = true; throw error; }
+         logAttempt("unknown", controller.signal.aborted ? "DELETE_TIMEOUT" : "DELETE_NETWORK_ERROR");
+-        throw makeError(controller.signal.aborted ? "The delete request timed out. Its outcome is unknown; check Copilot before trying again. No automatic retry was sent." : "The delete request lost its response. Its outcome is unknown; check Copilot before trying again. No automatic retry was sent.", controller.signal.aborted ? "DELETE_TIMEOUT" : "DELETE_NETWORK_ERROR", "unknown", response?.status ?? null);
++        throw Object.assign(makeError(controller.signal.aborted ? "The delete request timed out. Its outcome is unknown; check Copilot before trying again. No automatic retry was sent." : "The delete request lost its response. Its outcome is unknown; check Copilot before trying again. No automatic retry was sent.", controller.signal.aborted ? "DELETE_TIMEOUT" : "DELETE_NETWORK_ERROR", "unknown", response?.status ?? null), {postSent: true});
+       } finally { clearTimer(timeout); }
+     }
+ 
+@@ -1400,6 +1411,7 @@
+       getAuth,
+       getAccountGuard,
+       assertAccountGuard,
++      canAttemptDelete,
+       deleteConversation,
+       fetchChats,
+       fetchConversation,
+@@ -6122,6 +6134,134 @@
+   return Object.freeze({createSession, describeChanges});
+ })();
+ 
++/* Explicit single-confirmation pruning. No message reads, review, fingerprint or backup.
++ * Only the ID snapshot shown at Accept can be sent. Authentication and account guards
++ * still apply; a failed or uncertain POST is never automatically replayed. */
++const QuickPruneCore = (() => {
++  "use strict";
++  const cleanId = value => typeof value === "string" && value.length > 0 && value.length <= 2048 && !/[\s\x00-\x1f]/.test(value) ? value : null;
++  const canonicalId = id => /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id) ? id.toLowerCase() : id;
++  const clone = v => JSON.parse(JSON.stringify(v));
++  const freeze = v => { if (v && typeof v === "object") { Object.values(v).forEach(freeze); Object.freeze(v); } return v; };
++  const fault = (code, message) => Object.assign(new Error(message), {code, outcome: "failed", postSent: false});
++  const safeError = e => String(e?.message || e || "Unknown error").replace(/Bearer\s+\S+/gi, "[redacted]").replace(/\beyJ[\w-]+\.[\w-]+\.[\w-]+\b/g, "[redacted]").slice(0, 1000);
++  function createSession(deps, settings = {}) {
++    for (const name of ["getAccountGuard", "assertAccountGuard", "deleteConversation"]) {
++      if (typeof deps?.[name] !== "function") throw new Error("Prune requires " + name + ".");
++    }
++    const spacingMs = Number.isFinite(settings.spacingMs) ? Math.max(0, Math.min(30000, settings.spacingMs)) : 600;
++    const pause = deps.sleep || (ms => new Promise(resolve => setTimeout(resolve, ms)));
++    let phase = "idle", guard = null, targets = [], results = [], cancelled = false, accepted = false;
++    let scope = "known-ids-only", coverage = "unknown", warnings = [], error = null, errorCode = null;
++    let startedAt = null, acceptedAt = null, finishedAt = null;
++    const emit = data => { try { deps.onEvent?.(freeze(clone(data))); } catch { /* Never replay because an observer failed. */ } };
++    const setPhase = value => { phase = value; emit({type: "phase", phase, mode: "quick-prune"}); };
++    const requirePhase = value => {
++      if (cancelled) throw fault("CANCELLED", "This prune was cancelled. Start again.");
++      if (phase !== value) throw fault("INVALID_PHASE", "This action is not available during " + phase + ".");
++    };
++    const assertGuard = async () => {
++      if (!guard || await deps.assertAccountGuard(guard) !== true) throw fault("ACCOUNT_CHANGED", "The active account changed. Start a new prune confirmation.");
++    };
++    function snapshot() {
++      return freeze(clone({phase, mode: "quick-prune", scope, coverage, warnings, total: targets.length,
++        totalRecords: null, recordsFetched: false, contentChecked: false, backup: null, confirmationCount: accepted ? 1 : 0,
++        targets, results, cancelled, startedAt, acceptedAt, finishedAt, error, errorCode,
++        canAccept: phase === "awaiting-accept" && !cancelled && targets.length > 0,
++        accepted: results.filter(r => ["accepted", "deleted"].includes(r.outcome)).length,
++        verifiedDeleted: results.filter(r => r.verified === true && ["accepted", "deleted"].includes(r.outcome)).length,
++        failed: results.filter(r => ["failed", "blocked"].includes(r.outcome)).length,
++        unknown: results.filter(r => r.outcome === "unknown").length,
++        notAttempted: targets.length - results.length,
++        requestsNotSent: targets.length - results.filter(r => r.postSent !== false).length}));
++    }
++    async function prepare(rows, options = {}) {
++      requirePhase("idle");
++      if (!Array.isArray(rows) || !rows.length || rows.length > 10000) throw fault("INVALID_TARGETS", "Prune needs between 1 and 10,000 live IDs.");
++      const seen = new Set();
++      targets = rows.flatMap(row => {
++        const id = cleanId(row?.id || row?.conversationId || row?.summary?.conversationId);
++        if (!id || row?.record || String(row?.key || "").startsWith("archive:")) throw fault("INVALID_TARGET", "Only live conversation IDs may be pruned.");
++        const key = canonicalId(id);
++        if (seen.has(key)) return [];
++        seen.add(key);
++        return [{id, key: "live:" + id, title: String(row.summary?.chatName || row.title || id).slice(0, 2000), status: "pending"}];
++      });
++      scope = ["api-list", "api-and-known", "known-ids-only"].includes(options.scope) ? options.scope : "known-ids-only";
++      coverage = options.coverage === "complete" && scope === "api-list" ? "complete" : "unknown";
++      warnings = (Array.isArray(options.warnings) ? options.warnings : []).filter(v => typeof v === "string").slice(0, 20);
++      startedAt = new Date().toISOString(); setPhase("preparing");
++      try {
++        guard = await deps.getAccountGuard();
++        if (!cancelled) await assertGuard();
++        setPhase(cancelled ? "cancelled" : "awaiting-accept");
++      } catch (err) {
++        error = safeError(err); errorCode = err.code || "PREPARATION_FAILED";
++        setPhase(cancelled ? "cancelled" : "blocked");
++      }
++      if (["blocked", "cancelled"].includes(phase)) finishedAt = new Date().toISOString();
++      return snapshot();
++    }
++    function accept() {
++      requirePhase("awaiting-accept");
++      accepted = true; acceptedAt = new Date().toISOString(); setPhase("confirmed");
++      return snapshot();
++    }
++    async function execute(options = {}) {
++      requirePhase("confirmed");
++      if (!accepted) throw fault("ACCEPT_REQUIRED", "Accept this exact prune scope first.");
++      setPhase("executing");
++      const stopped = () => cancelled || options.shouldStop?.() === true;
++      try {
++        for (let index = 0; index < targets.length; index++) {
++          if (stopped()) { cancelled = true; setPhase("cancelled"); break; }
++          const target = targets[index];
++          emit({type: "progress", completed: index, total: targets.length, conversationId: target.id});
++          let dispatched = false, result;
++          try {
++            await assertGuard();
++            if (stopped()) { cancelled = true; setPhase("cancelled"); break; }
++            target.status = "deleting"; dispatched = true;
++            const response = await deps.deleteConversation(target.id, {accountGuard: guard, shouldStop: stopped});
++            if (!response || response.conversationId !== target.id || !["accepted", "deleted"].includes(response.outcome)) {
++              throw Object.assign(new Error("Delete response is uncertain. No automatic retry will be sent."), {code: "DELETE_OUTCOME_UNKNOWN", outcome: "unknown", postSent: true});
++            }
++            result = {conversationId: target.id, key: target.key, outcome: response.outcome, verified: response.verified === true,
++              httpStatus: response.httpStatus ?? null, postSent: true, errorCode: null, error: null};
++          } catch (err) {
++            if (err.code === "CANCELLED" && err.postSent === false) { cancelled = true; setPhase("cancelled"); break; }
++            error = safeError(err); errorCode = err.code || "PRUNE_FAILED";
++            const postSent = typeof err.postSent === "boolean" ? err.postSent : dispatched ? null : false;
++            result = {conversationId: target.id, key: target.key,
++              outcome: postSent === false ? "blocked" : err.outcome === "failed" ? "failed" : "unknown",
++              verified: false, httpStatus: err.httpStatus ?? null, postSent, errorCode, error};
++          }
++          results.push(result); target.status = result.outcome;
++          emit({type: "result", ...result});
++          try { options.onResult?.(freeze(clone(result))); } catch { /* Completed POST must not be replayed. */ }
++          emit({type: "progress", completed: index + 1, total: targets.length, conversationId: target.id});
++          if (!["accepted", "deleted"].includes(result.outcome)) { setPhase("stopped"); break; }
++          if (stopped()) { cancelled = true; setPhase("cancelled"); break; }
++          if (index < targets.length - 1 && spacingMs) await pause(spacingMs);
++        }
++        if (phase === "executing") setPhase("completed");
++      } catch (err) {
++        error = safeError(err); errorCode = err.code || "PRUNE_FAILED"; setPhase(cancelled ? "cancelled" : "stopped");
++      } finally { finishedAt = new Date().toISOString(); }
++      return snapshot();
++    }
++    function cancel() {
++      cancelled = true;
++      if (!["executing", "preparing", "completed", "stopped", "blocked"].includes(phase)) {
++        setPhase("cancelled"); finishedAt = new Date().toISOString();
++      }
++      return snapshot();
++    }
++    return Object.freeze({prepare, accept, execute, cancel, snapshot});
++  }
++  return Object.freeze({createSession, canonicalId});
++})();
++
+ // Shared UI for the userscript and a self-contained, network-disabled offline viewer.
+ // Untrusted file names, messages, JSON and Markdown are always rendered as text.
+ const ExportUI = (() => {
+@@ -6392,11 +6532,11 @@
+     if (discoveryArea.hidden) return;
+     const total = allRows().length;
+     discoveryArea.replaceChildren(el("strong", {}, "History discovery / known-ID recovery"),
+-      el("p", {}, "Known IDs: " + total + ". These are not a verified complete account history. An empty GetChats result does not invalidate a chat that GetConversation can read. Prune remains a separate fresh-API-list operation."));
++      el("p", {}, "Known IDs: " + total + ". These are not a verified complete account history. An empty GetChats result does not invalidate a chat that GetConversation can read. Prune all collects API IDs and known IDs, then asks for one Accept; its scope is shown before deletion."));
+     const actions = el("div", {class: "row"});
+     actions.append(button("export-known", "Back up " + total + " known IDs (no list API)", exportKnownIds, "primary"),
+       button("select-known", "Select " + total + " known IDs only", selectKnownIds),
+-      button("review-known", "Review " + total + " known IDs - no export", () => {
++      button("review-known", "Prune " + total + " known IDs", () => {
+         if (!state.busy && state.mode === "live") beginDelete(allRows(), "known-prune");
+       }, "danger-link"));
+     for (const btn of actions.querySelectorAll("button")) btn.disabled = state.busy || !total;
+@@ -6435,7 +6575,7 @@
+       if (id) await core.fetchConversation(id, {shouldStop: () => state.stop});
+       if (epoch !== state.accountEpoch) throw new Error("The active account changed. Check sign-in again.");
+       status(listId ? "Sign-in check passed: GetChats and GetConversation succeeded. Start a NEW deletion review; nothing was deleted or resumed." :
+-        id ? "GetConversation succeeded for a previously known ID, but GetChats returned zero IDs. Authentication for that chat works; history discovery is unresolved. Prune remains blocked. Nothing was deleted." :
++        id ? "GetConversation succeeded for a previously known ID, but GetChats returned zero IDs. Authentication for that chat works; history discovery is unresolved. Prune all can confirm a known-ID-only scope, not a complete account list. Nothing was deleted." :
+         "GetChats returned HTTP 200 and an empty list for this request scope. No known ID was available to test GetConversation. Account history is NOT confirmed empty. Download logs; nothing was deleted.", !listId);
+     } catch (error) {
+       status("Sign-in check failed: " + friendlyError(error) + " Close the exporter, load an existing chat in Copilot, and complete any sign-in prompt before checking again.", true);
+@@ -6786,7 +6926,137 @@
+         validFiles < files.length || warnings.length > 0);
+     } finally { importInput.value = ""; setBusy(false); }
+   }
++  async function beginQuickPrune({knownOnly = false} = {}) {
++    if (OFFLINE_MODE || state.mode !== "live" || state.busy) return;
++    if (state.deleteSession) { state.lastDeleteReport = state.deleteSession.snapshot(); state.deleteSession.cancel(); }
++    state.deleteSession = null;
++    const generation = ++state.deleteGeneration, epoch = state.accountEpoch;
++    state.stop = false; state.deleteError = ""; state.deleteErrorCode = null;
++    state.deletePreviewId = null; state.reviewedViews.clear(); state.deleteWorking = true;
++    setBusy(true); state.activeRun = newRun("quick-prune"); deleteArea.hidden = false;
++    const initial = el("section", {class: "delete-panel"});
++    initial.append(el("h2", {}, "Prune all"), el("p", {id: "delete-phase"}, "Phase: preparing"),
++      el("p", {}, "Collecting IDs only. No conversation content is fetched and nothing is deleted before Accept."),
++      button("delete-close", "Cancel", closeDeleteReview));
++    deleteArea.replaceChildren(initial);
++    const stopped = () => state.stop || generation !== state.deleteGeneration || epoch !== state.accountEpoch;
++    try {
++      const guard = await core.getAccountGuard();
++      if (stopped()) throw Object.assign(new Error("Prune cancelled before Accept."), {code: "CANCELLED"});
++      core.discoverDOM();
++      let list = null;
++      if (!knownOnly) list = await core.fetchChats(10000, {shouldStop: stopped});
++      await core.assertAccountGuard(guard);
++      if (stopped()) throw Object.assign(new Error("Prune cancelled or account changed. No delete request was sent."), {code: "CANCELLED"});
++      const combined = new Map(), apiIds = new Set();
++      for (const summary of list?.chats || []) {
++        const id = String(summary.conversationId), key = QuickPruneCore.canonicalId(id);
++        apiIds.add(key); combined.set(key, {id, key: "live:" + id, summary, source: "fresh API list"});
++      }
++      for (const row of allRows()) {
++        const key = QuickPruneCore.canonicalId(row.id);
++        if (!combined.has(key)) combined.set(key, row);
++      }
++      // Never re-send accepted/uncertain/failed POSTs from this account tab, even
++      // when stale sidebar links or a delayed API list reintroduce their IDs.
++      const rows = [...combined.values()].filter(row => core.canAttemptDelete(row.id));
++      if (!rows.length) throw Object.assign(new Error("No unattempted conversation IDs are available. Nothing was deleted. Open more Copilot history and scan again; do not assume the account is empty."), {code: "NO_PRUNE_TARGETS"});
++      const hasKnownExtra = rows.some(row => !apiIds.has(QuickPruneCore.canonicalId(row.id)));
++      const scope = !apiIds.size ? "known-ids-only" : hasKnownExtra ? "api-and-known" : "api-list";
++      const coverage = scope === "api-list" && list?.coverage === "complete" ? "complete" : "unknown";
++      state.listCoverage = list?.coverage || "unknown"; state.listEmpty = !list?.chats.length;
++      state.listWarnings = list?.warnings || [];
++      const warnings = scope === "known-ids-only" ? ["Only already known IDs are included; GetChats did not supply an exhaustive account list."] :
++        ["Only the frozen ID set shown at Accept is included. Unreturned or later-discovered conversations may remain."];
++      state.activeRun.scope = scope;
++      const session = QuickPruneCore.createSession({
++        getAccountGuard: async () => { await core.assertAccountGuard(guard); return guard; },
++        assertAccountGuard: value => core.assertAccountGuard(value),
++        deleteConversation: (id, options) => core.deleteConversation(id, options),
++        onEvent: event => {
++          if (generation !== state.deleteGeneration || state.deleteSession !== session) return;
++          audit({operation: "QuickPrune", phase: event.phase || event.type, outcome: event.outcome || event.phase || event.type,
++            scope, conversationId: event.conversationId, errorCode: event.errorCode, httpStatus: event.httpStatus, postSent: event.postSent});
++          if (event.type === "progress") {
++            progress.max = event.total || 1; progress.value = event.completed || 0;
++            progressText.textContent = (event.completed || 0) + "/" + (event.total || 0);
++          }
++          renderDeleteReview();
++        }
++      });
++      state.deleteSession = session;
++      await session.prepare(rows, {scope, coverage, warnings});
++    } catch (error) {
++      if (generation !== state.deleteGeneration) return;
++      state.deleteError = friendlyError(error); state.deleteErrorCode = error.code || "PRUNE_PREPARATION_FAILED";
++      audit({operation: "QuickPrune", phase: "blocked", outcome: "blocked", errorCode: state.deleteErrorCode});
++      const box = el("section", {class: "delete-panel"});
++      box.append(el("h2", {}, "Prune all - could not start"), el("p", {id: "delete-phase"}, "Phase: blocked"),
++        el("p", {class: "status error"}, state.deleteErrorCode + ": " + state.deleteError),
++        el("p", {}, "No delete request was sent in this prune."), button("delete-close", "Close", closeDeleteReview),
++        button("delete-error-logs", "Download logs", downloadLogs));
++      if (["AUTHENTICATION_REQUIRED", "API_AUTHENTICATION_ERROR", "HTTP_401", "NO_USABLE_AUTH", "AUTH_UNAVAILABLE"].includes(state.deleteErrorCode)) authRecoveryHelp(box);
++      deleteArea.replaceChildren(box); status(state.deleteError, true);
++    } finally {
++      if (generation === state.deleteGeneration) { state.deleteWorking = false; if (state.deleteSession) renderDeleteReview(); }
++    }
++  }
++  async function acceptQuickPrune() {
++    if (state.deleteWorking || state.deleteSession?.snapshot().mode !== "quick-prune") return;
++    const session = state.deleteSession, generation = state.deleteGeneration;
++    state.deleteWorking = true;
++    try {
++      session.accept();
++      audit({operation: "QuickPrune", phase: "confirmed", outcome: "single-accept", requestedCount: session.snapshot().total,
++        scope: session.snapshot().scope});
++      const result = await session.execute({shouldStop: () => state.stop || generation !== state.deleteGeneration,
++        onResult: item => {
++          const accepted = ["accepted", "deleted"].includes(item.outcome);
++          state.rowStatus.set(item.key, {text: accepted ? "Delete accepted (unverified)" : "Prune stopped", error: !accepted, detail: item.error || item.outcome});
++          if (accepted) { state.extra.delete(item.conversationId); state.selected.delete(item.key); }
++          refreshSoon();
++        }});
++      state.lastDeleteReport = result;
++      status("Prune ended: " + result.accepted + " API accepted; " + result.failed + " failed/blocked; " +
++        result.unknown + " uncertain; " + result.notAttempted + " not attempted. Only the accepted ID scope was processed.",
++        result.failed > 0 || result.unknown > 0 || result.notAttempted > 0);
++    } catch (error) { state.deleteError = friendlyError(error); status(state.deleteError, true); }
++    finally { state.deleteWorking = false; renderDeleteReview(); renderRows(); }
++  }
++  function renderQuickPrune(snapshot) {
++    const box = el("section", {class: "delete-panel", role: "dialog", "aria-modal": "true", "aria-label": "Confirm prune all"});
++    box.style.maxWidth = "700px";
++    box.append(el("h2", {}, "Prune all"), el("p", {id: "delete-phase", class: "muted"}, "Phase: " + snapshot.phase),
++      el("p", {id: "prune-count"}, snapshot.total + " conversations in this frozen ID set. Selection and search filters are ignored."));
++    box.append(el("p", {id: "prune-scope", class: "notice"}, snapshot.scope === "known-ids-only" ?
++      "Scope: known IDs only. The list API did not provide a full account list. Other conversations may remain." :
++      snapshot.scope === "api-and-known" ? "Scope: API IDs plus known page/cache IDs. Account-wide completeness is unverified." :
++      "Scope: the returned API list. Unreturned or hidden account history is not verified."));
++    if (snapshot.phase === "awaiting-accept") {
++      box.append(el("p", {class: "delete-warning"}, "Accept permanently deletes these conversations without backup, record review or content-change checks. Local restore cannot undo server deletion."));
++      const actions = el("div", {class: "row"});
++      const accept = button("prune-accept", "Accept", acceptQuickPrune, "danger");
++      accept.disabled = state.deleteWorking || !snapshot.canAccept;
++      actions.append(button("delete-close", "Cancel", closeDeleteReview), accept); box.append(actions);
++    } else if (["preparing", "confirmed", "executing"].includes(snapshot.phase)) {
++      box.append(el("p", {id: "prune-progress"}, snapshot.results.length + "/" + snapshot.total + " processed - " + snapshot.accepted + " API accepted."),
++        button("delete-close", "Stop after current", closeDeleteReview));
++    } else {
++      box.append(el("p", {id: "delete-result", class: "status"}, snapshot.accepted + " API accepted; " + snapshot.failed +
++        " failed/blocked; " + snapshot.unknown + " uncertain; " + snapshot.notAttempted + " not attempted. No backup was created."));
++      if (snapshot.error || state.deleteError) box.append(el("p", {class: "status error"}, snapshot.error || state.deleteError));
++      box.append(el("p", {class: "muted"}, "API acceptance is not independent verification that every history view has updated. No automatic retry was sent."),
++        button("delete-close", "Close", closeDeleteReview),
++        button("delete-results-download", "Download deletion results (JSON)", () => downloadJSON({
++          exporterVersion: EXPORTER_VERSION, generatedAt: new Date().toISOString(), review: snapshot,
++          logs: core.getLogSnapshot()}, "m365-copilot-" + stamp() + ".delete-results.json")));
++    }
++    deleteArea.replaceChildren(box);
++  }
++
+   async function beginDelete(rows, mode) {
++    // Prune is a separate single-Accept workflow. Selected delete is unchanged.
++    if (mode === "prune" || mode === "known-prune") return beginQuickPrune({knownOnly: mode === "known-prune"});
+     if (OFFLINE_MODE || state.mode !== "live" || state.busy) return;
+     if (mode !== "prune" && !rows.length) { status("Select at least one live conversation to review for deletion.", true); return; }
+     // Never let a failed prune scan display/reuse an older selected-delete session.
+@@ -6978,6 +7248,7 @@
+     const session = state.deleteSession;
+     if (!deleteArea || !session) return;
+     const snapshot = session.snapshot();
++    if (snapshot.mode === "quick-prune") { renderQuickPrune(snapshot); return; }
+     const box = el("section", {class: "delete-panel", role: "dialog", "aria-modal": "true", "aria-label": "Review conversation deletion"});
+     const header = el("div", {class: "header"});
+     header.append(el("h2", {}, snapshot.mode === "known-prune" ? "Prune known IDs - no export (partial scope)" : snapshot.mode === "prune" ? "Prune all — no backup" : snapshot.mode === "backup" ? "Back up selected, then delete" : "Delete without backup"),
+@@ -7206,8 +7477,8 @@
+       el("option", {value: "direct"}, "Delete without backup"));
+     deleteActions.append(deleteModeSelect,
+       button("delete-selected", "Review selected for deletion", () => beginDelete(allRows().filter(row => state.selected.has(row.key)), deleteModeSelect.value), "danger-link"),
+-      button("prune-all", "Prune all — no export", () => beginDelete([], "prune"), "danger-link"),
+-      el("span", {class: "muted"}, "Live conversations only. Fresh record counts, individual review above 10 records and two confirmations are required. Prune uses the entire fresh API list, regardless of your filter/selection."));
++      button("prune-all", "Prune all", () => beginQuickPrune(), "danger-link"),
++      el("span", {class: "muted"}, "Delete selected: review records and confirm twice. Prune all: one Accept, no per-chat review, no content checks and no backup. Prune ignores selection/filter; the confirmation shows its actual scope."));
+     deleteArea = el("div", {id: "delete-review", class: "delete-backdrop", hidden: true});
+     shadow.append(styles, opener, panel, deleteArea);
+     const importRow = el("div", {class: "row import-row"});
+@@ -7232,7 +7503,7 @@
+       el("p", {class: "muted"}, "Review ZIP includes report.html, readable HTML pages, API logs, record statistics, backup.json, raw JSON and both Markdown views. Extract the whole ZIP before opening report.html. Attachments are references only."),
+       deleteActions,
+       importRow, progressRow, previewArea,
+-      el("div", {class: "footer"}, "Based on ganyuke's M365 Copilot Exporter and Tim Moss's Conversation Exporter (MIT). Export is read-only; the separate deletion workflow requires your review and two confirmations. No chat messages are sent."));
++      el("div", {class: "footer"}, "Based on ganyuke's M365 Copilot Exporter and Tim Moss's Conversation Exporter (MIT). Export is read-only. Selected deletion uses review and two confirmations; prune uses one Accept without content review or backup. No chat messages are sent."));
+     panel.append(box);
+     (document.body || document.documentElement).append(root);
+     if (OFFLINE_MODE) { opener.hidden = true; shadow.getElementById("close-exporter").hidden = true; }

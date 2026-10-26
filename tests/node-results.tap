@@ -1,0 +1,1012 @@
+TAP version 13
+# Subtest: default strict guard stops at item 7 of 13 and retains later items
+ok 1 - default strict guard stops at item 7 of 13 and retains later items
+  ---
+  duration_ms: 10.780744
+  type: 'test'
+  ...
+# Subtest: explicit skip policy finishes 12 unchanged of 13; changed chat never reaches DELETE
+ok 2 - explicit skip policy finishes 12 unchanged of 13; changed chat never reaches DELETE
+  ---
+  duration_ms: 7.940611
+  type: 'test'
+  ...
+# Subtest: no silent ignore of changed title
+ok 3 - no silent ignore of changed title
+  ---
+  duration_ms: 5.945373
+  type: 'test'
+  ...
+# Subtest: no silent ignore of changed metadata
+ok 4 - no silent ignore of changed metadata
+  ---
+  duration_ms: 4.718945
+  type: 'test'
+  ...
+# Subtest: no silent ignore of changed append
+ok 5 - no silent ignore of changed append
+  ---
+  duration_ms: 8.076876
+  type: 'test'
+  ...
+# Subtest: change policy cannot be altered after first confirmation
+ok 6 - change policy cannot be altered after first confirmation
+  ---
+  duration_ms: 0.918945
+  type: 'test'
+  ...
+# Subtest: execute options cannot silently enable skip after review
+ok 7 - execute options cannot silently enable skip after review
+  ---
+  duration_ms: 3.361918
+  type: 'test'
+  ...
+# Subtest: skip mode still needs two confirmations
+ok 8 - skip mode still needs two confirmations
+  ---
+  duration_ms: 0.640966
+  type: 'test'
+  ...
+# Subtest: skip mode still requires individual >10 approval
+ok 9 - skip mode still requires individual >10 approval
+  ---
+  duration_ms: 1.04189
+  type: 'test'
+  ...
+# Subtest: skip never continues across AUTHENTICATION_REQUIRED
+ok 10 - skip never continues across AUTHENTICATION_REQUIRED
+  ---
+  duration_ms: 1.401483
+  type: 'test'
+  ...
+# Subtest: skip never continues across ACCOUNT_CHANGED
+ok 11 - skip never continues across ACCOUNT_CHANGED
+  ---
+  duration_ms: 1.000398
+  type: 'test'
+  ...
+# Subtest: skip never continues across HTTP_403
+ok 12 - skip never continues across HTTP_403
+  ---
+  duration_ms: 1.007359
+  type: 'test'
+  ...
+# Subtest: skip never continues across NETWORK_ERROR
+ok 13 - skip never continues across NETWORK_ERROR
+  ---
+  duration_ms: 0.885275
+  type: 'test'
+  ...
+# Subtest: uncertain POST is never retried and stops skip-mode batch
+ok 14 - uncertain POST is never retried and stops skip-mode batch
+  ---
+  duration_ms: 3.511655
+  type: 'test'
+  ...
+# Subtest: backup skip preserves original complete backup and still retains changed item
+ok 15 - backup skip preserves original complete backup and still retains changed item
+  ---
+  duration_ms: 5.00102
+  type: 'test'
+  ...
+# Subtest: difference evidence contains paths/types/counts but no text values or arbitrary key names
+ok 16 - difference evidence contains paths/types/counts but no text values or arbitrary key names
+  ---
+  duration_ms: 0.411511
+  type: 'test'
+  ...
+# Subtest: difference evidence is bounded
+ok 17 - difference evidence is bounded
+  ---
+  duration_ms: 3.046573
+  type: 'test'
+  ...
+# Subtest: object-key ordering alone is not a content change
+ok 18 - object-key ordering alone is not a content change
+  ---
+  duration_ms: 0.900928
+  type: 'test'
+  ...
+# Subtest: known-prune requires separate scoped phrase and acknowledgement
+ok 19 - known-prune requires separate scoped phrase and acknowledgement
+  ---
+  duration_ms: 0.793586
+  type: 'test'
+  ...
+# Subtest: known-prune needs fresh GETs and does not call list API
+ok 20 - known-prune needs fresh GETs and does not call list API
+  ---
+  duration_ms: 20.5425
+  type: 'test'
+  ...
+# Subtest: experimental no-thread profile changes only list filter vs legacy
+ok 21 - experimental no-thread profile changes only list filter vs legacy
+  ---
+  duration_ms: 4.8821
+  type: 'test'
+  ...
+# Subtest: no-thread profile persists but does not change GetConversation
+ok 22 - no-thread profile persists but does not change GetConversation
+  ---
+  duration_ms: 1.202143
+  type: 'test'
+  ...
+# Subtest: comparison still stops on 403 with experimental profiles
+ok 23 - comparison still stops on 403 with experimental profiles
+  ---
+  duration_ms: 1.370716
+  type: 'test'
+  ...
+# Subtest: local list result text is inspectable but absent from logs and diag
+ok 24 - local list result text is inspectable but absent from logs and diag
+  ---
+  duration_ms: 1.775947
+  type: 'test'
+  ...
+# Subtest: local result inspection clears on account switch
+ok 25 - local result inspection clears on account switch
+  ---
+  duration_ms: 1.6841
+  type: 'test'
+  ...
+# Subtest: live log now accepts per-record change counts and no raw difference objects
+ok 26 - live log now accepts per-record change counts and no raw difference objects
+  ---
+  duration_ms: 0.253813
+  type: 'test'
+  ...
+# Subtest: remaining UI review excludes accepted and uncertain results by construction
+ok 27 - remaining UI review excludes accepted and uncertain results by construction
+  ---
+  duration_ms: 0.351901
+  type: 'test'
+  ...
+# Subtest: explicit comparison tries auto and legacy with GET only and does not auto-select
+ok 28 - explicit comparison tries auto and legacy with GET only and does not auto-select
+  ---
+  duration_ms: 19.697236
+  type: 'test'
+  ...
+# Subtest: profile choice survives a new core on the same site storage
+ok 29 - profile choice survives a new core on the same site storage
+  ---
+  duration_ms: 2.061008
+  type: 'test'
+  ...
+# Subtest: unrecognized stored preference falls back to auto
+ok 30 - unrecognized stored preference falls back to auto
+  ---
+  duration_ms: 0.284048
+  type: 'test'
+  ...
+# Subtest: blocked localStorage never breaks in-tab profile selection
+ok 31 - blocked localStorage never breaks in-tab profile selection
+  ---
+  duration_ms: 0.43101
+  type: 'test'
+  ...
+# Subtest: comparison restores and does not overwrite a saved legacy preference
+ok 32 - comparison restores and does not overwrite a saved legacy preference
+  ---
+  duration_ms: 4.691043
+  type: 'test'
+  ...
+# Subtest: comparison can return two empty outcomes without declaring account empty
+ok 33 - comparison can return two empty outcomes without declaring account empty
+  ---
+  duration_ms: 8.398031
+  type: 'test'
+  ...
+# Subtest: comparison stops after HTTP 401, never probes the second profile with rejected auth
+ok 34 - comparison stops after HTTP 401, never probes the second profile with rejected auth
+  ---
+  duration_ms: 2.227117
+  type: 'test'
+  ...
+# Subtest: comparison stops on HTTP 403 rather than changing profile around a policy error
+ok 35 - comparison stops on HTTP 403 rather than changing profile around a policy error
+  ---
+  duration_ms: 1.331988
+  type: 'test'
+  ...
+# Subtest: comparison stops on JSON application authentication error with HTTP 200
+ok 36 - comparison stops on JSON application authentication error with HTTP 200
+  ---
+  duration_ms: 5.005557
+  type: 'test'
+  ...
+# Subtest: comparison stops after a cancellation before the next profile
+ok 37 - comparison stops after a cancellation before the next profile
+  ---
+  duration_ms: 2.593481
+  type: 'test'
+  ...
+# Subtest: concurrent comparison and preference changes are blocked
+ok 38 - concurrent comparison and preference changes are blocked
+  ---
+  duration_ms: 13.231337
+  type: 'test'
+  ...
+# Subtest: account switch in a comparison discards its results and restores selected profile
+ok 39 - account switch in a comparison discards its results and restores selected profile
+  ---
+  duration_ms: 1.528725
+  type: 'test'
+  ...
+# Subtest: result status evidence logs recognized enums but never arbitrary result.message
+ok 40 - result status evidence logs recognized enums but never arbitrary result.message
+  ---
+  duration_ms: 2.643896
+  type: 'test'
+  ...
+# Subtest: unrecognized result.value and result.message are not exported
+ok 41 - unrecognized result.value and result.message are not exported
+  ---
+  duration_ms: 1.661245
+  type: 'test'
+  ...
+# Subtest: HTTP 200 known non-success result NotFound is not an empty success
+ok 42 - HTTP 200 known non-success result NotFound is not an empty success
+  ---
+  duration_ms: 1.362504
+  type: 'test'
+  ...
+# Subtest: HTTP 200 known non-success result UserNotFound is not an empty success
+ok 43 - HTTP 200 known non-success result UserNotFound is not an empty success
+  ---
+  duration_ms: 1.575756
+  type: 'test'
+  ...
+# Subtest: HTTP 200 known non-success result ConversationNotFound is not an empty success
+ok 44 - HTTP 200 known non-success result ConversationNotFound is not an empty success
+  ---
+  duration_ms: 0.926347
+  type: 'test'
+  ...
+# Subtest: HTTP 200 known non-success result InvalidRequest is not an empty success
+ok 45 - HTTP 200 known non-success result InvalidRequest is not an empty success
+  ---
+  duration_ms: 0.991175
+  type: 'test'
+  ...
+# Subtest: HTTP 200 known non-success result InvalidArgument is not an empty success
+ok 46 - HTTP 200 known non-success result InvalidArgument is not an empty success
+  ---
+  duration_ms: 1.07468
+  type: 'test'
+  ...
+# Subtest: HTTP 200 known non-success result NotSupported is not an empty success
+ok 47 - HTTP 200 known non-success result NotSupported is not an empty success
+  ---
+  duration_ms: 0.897443
+  type: 'test'
+  ...
+# Subtest: HTTP 200 known non-success result LicenseRequired is not an empty success
+ok 48 - HTTP 200 known non-success result LicenseRequired is not an empty success
+  ---
+  duration_ms: 3.656597
+  type: 'test'
+  ...
+# Subtest: audit cannot be injected with arbitrary resultStatus or raw protocol text
+ok 49 - audit cannot be injected with arbitrary resultStatus or raw protocol text
+  ---
+  duration_ms: 0.162565
+  type: 'test'
+  ...
+# Subtest: selected 49 known-ID review needs no GetChats, fetches each and requires >10 review
+ok 50 - selected 49 known-ID review needs no GetChats, fetches each and requires >10 review
+  ---
+  duration_ms: 53.407858
+  type: 'test'
+  ...
+# Subtest: failed count in selected-ID review blocks deletion and does not coerce Unknown to zero
+ok 51 - failed count in selected-ID review blocks deletion and does not coerce Unknown to zero
+  ---
+  duration_ms: 9.48449
+  type: 'test'
+  ...
+# Subtest: known-ID helper actions cannot call a deletion method or fresh list
+ok 52 - known-ID helper actions cannot call a deletion method or fresh list
+  ---
+  duration_ms: 0.376197
+  type: 'test'
+  ...
+# Subtest: ReportCore sanitizer preserves recognized result evidence but rejects arbitrary values
+ok 53 - ReportCore sanitizer preserves recognized result evidence but rejects arbitrary values
+  ---
+  duration_ms: 2.425201
+  type: 'test'
+  ...
+# Subtest: original regression: an empty placeholder cannot mask populated nested chats
+ok 54 - original regression: an empty placeholder cannot mask populated nested chats
+  ---
+  duration_ms: 11.995184
+  type: 'test'
+  ...
+# Subtest: PascalCase envelope, list, IDs and pagination are recognized
+ok 55 - PascalCase envelope, list, IDs and pagination are recognized
+  ---
+  duration_ms: 4.261244
+  type: 'test'
+  ...
+# Subtest: nested wrappers return ancestor pagination, not only raw.data
+ok 56 - nested wrappers return ancestor pagination, not only raw.data
+  ---
+  duration_ms: 2.52766
+  type: 'test'
+  ...
+# Subtest: generic empty value cannot mask a populated named conversation list
+ok 57 - generic empty value cannot mask a populated named conversation list
+  ---
+  duration_ms: 2.05648
+  type: 'test'
+  ...
+# Subtest: different populated scopes are blocked, not merged into a prune target
+ok 58 - different populated scopes are blocked, not merged into a prune target
+  ---
+  duration_ms: 2.57342
+  type: 'test'
+  ...
+# Subtest: repeated equivalent arrays are not considered ambiguous
+ok 59 - repeated equivalent arrays are not considered ambiguous
+  ---
+  duration_ms: 5.036503
+  type: 'test'
+  ...
+# Subtest: non-chat generic id arrays are rejected
+ok 60 - non-chat generic id arrays are rejected
+  ---
+  duration_ms: 1.508664
+  type: 'test'
+  ...
+# Subtest: invalid items in a named list cannot be silently skipped
+ok 61 - invalid items in a named list cannot be silently skipped
+  ---
+  duration_ms: 1.41326
+  type: 'test'
+  ...
+# Subtest: nonempty invalid list is not masked by an empty placeholder
+ok 62 - nonempty invalid list is not masked by an empty placeholder
+  ---
+  duration_ms: 2.625849
+  type: 'test'
+  ...
+# Subtest: HTTP 200 with error plus chats:[] is an application error
+ok 63 - HTTP 200 with error plus chats:[] is an application error
+  ---
+  duration_ms: 2.240548
+  type: 'test'
+  ...
+# Subtest: HTTP 200 with result Unauthorized quarantines auth and uses true status
+ok 64 - HTTP 200 with result Unauthorized quarantines auth and uses true status
+  ---
+  duration_ms: 2.467319
+  type: 'test'
+  ...
+# Subtest: HTTP 200 with success false is not a successful empty list
+ok 65 - HTTP 200 with success false is not a successful empty list
+  ---
+  duration_ms: 1.078085
+  type: 'test'
+  ...
+# Subtest: HTTP 200 with nested status 429 is classified but not blindly retried
+ok 66 - HTTP 200 with nested status 429 is classified but not blindly retried
+  ---
+  duration_ms: 1.404818
+  type: 'test'
+  ...
+# Subtest: success metadata and empty chats remain an empty unverified scope
+ok 67 - success metadata and empty chats remain an empty unverified scope
+  ---
+  duration_ms: 1.490056
+  type: 'test'
+  ...
+# Subtest: explicit pagination end for zero chats is not proof the account is empty
+ok 68 - explicit pagination end for zero chats is not proof the account is empty
+  ---
+  duration_ms: 2.164483
+  type: 'test'
+  ...
+# Subtest: no pagination end is manufactured for an empty response
+ok 69 - no pagination end is manufactured for an empty response
+  ---
+  duration_ms: 1.205307
+  type: 'test'
+  ...
+# Subtest: logging selected path and shape contains no scalar payload values or unknown keys
+ok 70 - logging selected path and shape contains no scalar payload values or unknown keys
+  ---
+  duration_ms: 1.645441
+  type: 'test'
+  ...
+# Subtest: unknown field names and injected shape values are removed by audit whitelist
+ok 71 - unknown field names and injected shape values are removed by audit whitelist
+  ---
+  duration_ms: 0.239491
+  type: 'test'
+  ...
+# Subtest: HTTP 200 application-error observation cannot seed credentials or templates
+ok 72 - HTTP 200 application-error observation cannot seed credentials or templates
+  ---
+  duration_ms: 26.18686
+  type: 'test'
+  ...
+# Subtest: exporter responses do not pose as a host-observed template
+ok 73 - exporter responses do not pose as a host-observed template
+  ---
+  duration_ms: 3.021476
+  type: 'test'
+  ...
+# Subtest: host-observed request without threadType remains without injected threadType/source
+ok 74 - host-observed request without threadType remains without injected threadType/source
+  ---
+  duration_ms: 29.148205
+  type: 'test'
+  ...
+# Subtest: exporter empty response cannot replace a valid host request template
+ok 75 - exporter empty response cannot replace a valid host request template
+  ---
+  duration_ms: 28.204636
+  type: 'test'
+  ...
+# Subtest: legacy compatibility profile matches supplied 2.0.3 list scenario and variants
+ok 76 - legacy compatibility profile matches supplied 2.0.3 list scenario and variants
+  ---
+  duration_ms: 1.621404
+  type: 'test'
+  ...
+# Subtest: switch back from legacy does not pollute auto template
+ok 77 - switch back from legacy does not pollute auto template
+  ---
+  duration_ms: 11.712484
+  type: 'test'
+  ...
+# Subtest: legacy reads never add variants to an explicitly requested delete
+ok 78 - legacy reads never add variants to an explicitly requested delete
+  ---
+  duration_ms: 3.335709
+  type: 'test'
+  ...
+# Subtest: unsupported list profile is rejected locally
+ok 79 - unsupported list profile is rejected locally
+  ---
+  duration_ms: 0.200642
+  type: 'test'
+  ...
+# Subtest: API auth failure stops 96-conversation preparation after first read
+ok 80 - API auth failure stops 96-conversation preparation after first read
+  ---
+  duration_ms: 1.99651
+  type: 'test'
+  ...
+# Subtest: API application failure blocks preparation without treating unknown counts as zero
+ok 81 - API application failure blocks preparation without treating unknown counts as zero
+  ---
+  duration_ms: 0.427204
+  type: 'test'
+  ...
+# Subtest: nested pagination follows a same-endpoint nextLink
+ok 82 - nested pagination follows a same-endpoint nextLink
+  ---
+  duration_ms: 2.210413
+  type: 'test'
+  ...
+# Subtest: external nextLink is still blocked before any request is made to it
+ok 83 - external nextLink is still blocked before any request is made to it
+  ---
+  duration_ms: 3.737785
+  type: 'test'
+  ...
+# Subtest: message text containing error terms is not a transport/application failure
+ok 84 - message text containing error terms is not a transport/application failure
+  ---
+  duration_ms: 1.28052
+  type: 'test'
+  ...
+# Subtest: profile control is present and disabled by setBusy; prune retains a precise empty code
+ok 85 - profile control is present and disabled by setBusy; prune retains a precise empty code
+  ---
+  duration_ms: 0.333233
+  type: 'test'
+  ...
+# Subtest: summary aliases still fall back from null/empty primary fields
+ok 86 - summary aliases still fall back from null/empty primary fields
+  ---
+  duration_ms: 0.13951
+  type: 'test'
+  ...
+# Subtest: Review ZIP sanitizer preserves structure but strips injected response values
+ok 87 - Review ZIP sanitizer preserves structure but strips injected response values
+  ---
+  duration_ms: 2.54745
+  type: 'test'
+  ...
+# Subtest: HTML review and JSON logs retain structural diagnostic fields
+ok 88 - HTML review and JSON logs retain structural diagnostic fields
+  ---
+  duration_ms: 12.462589
+  type: 'test'
+  ...
+# Subtest: prune 46 IDs: no record fetch, review, fingerprint, backup; Accept once
+ok 89 - prune 46 IDs: no record fetch, review, fingerprint, backup; Accept once
+  ---
+  duration_ms: 6.054768
+  type: 'test'
+  ...
+# Subtest: execute is impossible before Accept
+ok 90 - execute is impossible before Accept
+  ---
+  duration_ms: 0.828499
+  type: 'test'
+  ...
+# Subtest: double Accept and execute cannot replay the frozen targets
+ok 91 - double Accept and execute cannot replay the frozen targets
+  ---
+  duration_ms: 1.78441
+  type: 'test'
+  ...
+# Subtest: arbitrary message/count changes do not trigger content checks for prune
+ok 92 - arbitrary message/count changes do not trigger content checks for prune
+  ---
+  duration_ms: 0.522247
+  type: 'test'
+  ...
+# Subtest: prune module requires only authentication and delete dependencies
+ok 93 - prune module requires only authentication and delete dependencies
+  ---
+  duration_ms: 0.3317
+  type: 'test'
+  ...
+# Subtest: Cancel before Accept sends no POST
+ok 94 - Cancel before Accept sends no POST
+  ---
+  duration_ms: 0.491962
+  type: 'test'
+  ...
+# Subtest: Cancel during preparation never enables Accept
+ok 95 - Cancel during preparation never enables Accept
+  ---
+  duration_ms: 0.35769
+  type: 'test'
+  ...
+# Subtest: account change after Accept stops with zero deletes
+ok 96 - account change after Accept stops with zero deletes
+  ---
+  duration_ms: 0.613175
+  type: 'test'
+  ...
+# Subtest: account failure during preparation blocks single Accept
+ok 97 - account failure during preparation blocks single Accept
+  ---
+  duration_ms: 0.689599
+  type: 'test'
+  ...
+# Subtest: guard failure between items stops at next target
+ok 98 - guard failure between items stops at next target
+  ---
+  duration_ms: 1.980495
+  type: 'test'
+  ...
+# Subtest: prune stops without replay on HTTP_401
+ok 99 - prune stops without replay on HTTP_401
+  ---
+  duration_ms: 0.756171
+  type: 'test'
+  ...
+# Subtest: prune stops without replay on HTTP_403
+ok 100 - prune stops without replay on HTTP_403
+  ---
+  duration_ms: 0.240062
+  type: 'test'
+  ...
+# Subtest: prune stops without replay on HTTP_429
+ok 101 - prune stops without replay on HTTP_429
+  ---
+  duration_ms: 0.654928
+  type: 'test'
+  ...
+# Subtest: prune stops without replay on DELETE_NETWORK_ERROR
+ok 102 - prune stops without replay on DELETE_NETWORK_ERROR
+  ---
+  duration_ms: 0.274894
+  type: 'test'
+  ...
+# Subtest: prune stops without replay on DELETE_TIMEOUT
+ok 103 - prune stops without replay on DELETE_TIMEOUT
+  ---
+  duration_ms: 0.212711
+  type: 'test'
+  ...
+# Subtest: prune stops without replay on DELETE_APPLICATION_ERROR
+ok 104 - prune stops without replay on DELETE_APPLICATION_ERROR
+  ---
+  duration_ms: 0.262306
+  type: 'test'
+  ...
+# Subtest: unrecognized successful response is unknown, not success
+ok 105 - unrecognized successful response is unknown, not success
+  ---
+  duration_ms: 0.283077
+  type: 'test'
+  ...
+# Subtest: Stop during pending POST preserves result then stops remaining items
+ok 106 - Stop during pending POST preserves result then stops remaining items
+  ---
+  duration_ms: 15.908995
+  type: 'test'
+  ...
+# Subtest: Stop during final account guard does not dispatch a POST
+ok 107 - Stop during final account guard does not dispatch a POST
+  ---
+  duration_ms: 0.467475
+  type: 'test'
+  ...
+# Subtest: frozen scope ignores later mutations of source rows and snapshot
+ok 108 - frozen scope ignores later mutations of source rows and snapshot
+  ---
+  duration_ms: 1.170254
+  type: 'test'
+  ...
+# Subtest: GUID case duplicates collapse without folding arbitrary case-sensitive IDs
+ok 109 - GUID case duplicates collapse without folding arbitrary case-sensitive IDs
+  ---
+  duration_ms: 0.400935
+  type: 'test'
+  ...
+# Subtest: invalid scope rejected: archive
+ok 110 - invalid scope rejected: archive
+  ---
+  duration_ms: 0.223217
+  type: 'test'
+  ...
+# Subtest: invalid scope rejected: imported
+ok 111 - invalid scope rejected: imported
+  ---
+  duration_ms: 0.209415
+  type: 'test'
+  ...
+# Subtest: invalid scope rejected: invalid
+ok 112 - invalid scope rejected: invalid
+  ---
+  duration_ms: 0.167833
+  type: 'test'
+  ...
+# Subtest: invalid scope rejected: empty
+ok 113 - invalid scope rejected: empty
+  ---
+  duration_ms: 0.108434
+  type: 'test'
+  ...
+# Subtest: known scope cannot claim complete account history
+ok 114 - known scope cannot claim complete account history
+  ---
+  duration_ms: 0.19906
+  type: 'test'
+  ...
+# Subtest: observer exceptions never replay accepted POSTs
+ok 115 - observer exceptions never replay accepted POSTs
+  ---
+  duration_ms: 0.531401
+  type: 'test'
+  ...
+# Subtest: pre-send cancellation in core after asynchronous auth sends no POST
+ok 116 - pre-send cancellation in core after asynchronous auth sends no POST
+  ---
+  duration_ms: 3.925478
+  type: 'test'
+  ...
+# Subtest: core attempted-ID guard is case insensitive for GUIDs
+ok 117 - core attempted-ID guard is case insensitive for GUIDs
+  ---
+  duration_ms: 4.126141
+  type: 'test'
+  ...
+# Subtest: core marks lost/HTTP error POST truth and excludes replay candidates
+ok 118 - core marks lost/HTTP error POST truth and excludes replay candidates
+  ---
+  duration_ms: 2.424945
+  type: 'test'
+  ...
+# Subtest: Delete selected still requires record review above 10 and both confirmations
+ok 119 - Delete selected still requires record review above 10 and both confirmations
+  ---
+  duration_ms: 3.862994
+  type: 'test'
+  ...
+# Subtest: Delete selected still blocks on changed messageId
+ok 120 - Delete selected still blocks on changed messageId
+  ---
+  duration_ms: 2.027937
+  type: 'test'
+  ...
+# Subtest: selected DeleteCore implementation is byte-identical to 2.2.4
+ok 121 - selected DeleteCore implementation is byte-identical to 2.2.4
+  ---
+  duration_ms: 1.690508
+  type: 'test'
+  ...
+# Subtest: regression: a rejected captured token is never reused by the next read
+ok 122 - regression: a rejected captured token is never reused by the next read
+  ---
+  duration_ms: 34.454114
+  type: 'test'
+  ...
+# Subtest: regression: first read and alternate token both 401; neither repeats on later calls
+ok 123 - regression: first read and alternate token both 401; neither repeats on later calls
+  ---
+  duration_ms: 2.974253
+  type: 'test'
+  ...
+# Subtest: a new same-account cache token can recover a read after rejection
+ok 124 - a new same-account cache token can recover a read after rejection
+  ---
+  duration_ms: 4.800197
+  type: 'test'
+  ...
+# Subtest: read retries at most one alternate even when a third cache token exists
+ok 125 - read retries at most one alternate even when a third cache token exists
+  ---
+  duration_ms: 2.515112
+  type: 'test'
+  ...
+# Subtest: same rejected token in cache is not treated as a refresh
+ok 126 - same rejected token in cache is not treated as a refresh
+  ---
+  duration_ms: 27.684468
+  type: 'test'
+  ...
+# Subtest: an alternate successful captured token is considered before forcing cache
+ok 127 - an alternate successful captured token is considered before forcing cache
+  ---
+  duration_ms: 54.572084
+  type: 'test'
+  ...
+# Subtest: per-operation observed credentials are preferred over unrelated later capture
+ok 128 - per-operation observed credentials are preferred over unrelated later capture
+  ---
+  duration_ms: 54.108325
+  type: 'test'
+  ...
+# Subtest: fresh token remains authoritative over an older operation template header
+ok 129 - fresh token remains authoritative over an older operation template header
+  ---
+  duration_ms: 28.484564
+  type: 'test'
+  ...
+# Subtest: same token may be revalidated by a later successful HOST request
+ok 130 - same token may be revalidated by a later successful HOST request
+  ---
+  duration_ms: 27.716139
+  type: 'test'
+  ...
+# Subtest: a late host response started BEFORE rejection cannot resurrect that token
+ok 131 - a late host response started BEFORE rejection cannot resurrect that token
+  ---
+  duration_ms: 29.337557
+  type: 'test'
+  ...
+# Subtest: opaque captured tokens have a bounded lifetime in memory
+ok 132 - opaque captured tokens have a bounded lifetime in memory
+  ---
+  duration_ms: 27.144281
+  type: 'test'
+  ...
+# Subtest: JWT expiry is still enforced
+ok 133 - JWT expiry is still enforced
+  ---
+  duration_ms: 0.47797
+  type: 'test'
+  ...
+# Subtest: Sydney cache audience is preferred over broad Substrate with later expiry
+ok 134 - Sydney cache audience is preferred over broad Substrate with later expiry
+  ---
+  duration_ms: 0.264509
+  type: 'test'
+  ...
+# Subtest: Graph tokens cannot be used as fallback credentials
+ok 135 - Graph tokens cannot be used as fallback credentials
+  ---
+  duration_ms: 0.322206
+  type: 'test'
+  ...
+# Subtest: retry never switches to another tenant in cache
+ok 136 - retry never switches to another tenant in cache
+  ---
+  duration_ms: 0.989982
+  type: 'test'
+  ...
+# Subtest: without page identity, a bound account cannot silently switch on cache fallback
+ok 137 - without page identity, a bound account cannot silently switch on cache fallback
+  ---
+  duration_ms: 27.695124
+  type: 'test'
+  ...
+# Subtest: HTTP 200 with an invalid read payload does not seed auth/templates
+ok 138 - HTTP 200 with an invalid read payload does not seed auth/templates
+  ---
+  duration_ms: 25.824112
+  type: 'test'
+  ...
+# Subtest: malformed JSON cannot be reported as a successful API read
+ok 139 - malformed JSON cannot be reported as a successful API read
+  ---
+  duration_ms: 1.377006
+  type: 'test'
+  ...
+# Subtest: 401 logs contain safe challenge flags, never tokens or challenge contents
+ok 140 - 401 logs contain safe challenge flags, never tokens or challenge contents
+  ---
+  duration_ms: 1.045397
+  type: 'test'
+  ...
+# Subtest: 403 read does not cause token retry roulette
+ok 141 - 403 read does not cause token retry roulette
+  ---
+  duration_ms: 0.992767
+  type: 'test'
+  ...
+# Subtest: 429 retry keeps the valid credential and respects configured retry bound
+ok 142 - 429 retry keeps the valid credential and respects configured retry bound
+  ---
+  duration_ms: 4.539725
+  type: 'test'
+  ...
+# Subtest: read cancellation prevents an alternate request after a 401
+ok 143 - read cancellation prevents an alternate request after a 401
+  ---
+  duration_ms: 1.020088
+  type: 'test'
+  ...
+# Subtest: pagination still works for an actual approved nextLink
+ok 144 - pagination still works for an actual approved nextLink
+  ---
+  duration_ms: 2.65959
+  type: 'test'
+  ...
+# Subtest: pagination cannot send the bearer token to an unrelated host
+ok 145 - pagination cannot send the bearer token to an unrelated host
+  ---
+  duration_ms: 1.019777
+  type: 'test'
+  ...
+# Subtest: stop during a list response prevents requesting its next page
+ok 146 - stop during a list response prevents requesting its next page
+  ---
+  duration_ms: 0.853207
+  type: 'test'
+  ...
+# Subtest: DeleteConversation 401 is never automatically replayed
+ok 147 - DeleteConversation 401 is never automatically replayed
+  ---
+  duration_ms: 1.438108
+  type: 'test'
+  ...
+# Subtest: ambiguous lost DeleteConversation response cannot be replayed in session
+ok 148 - ambiguous lost DeleteConversation response cannot be replayed in session
+  ---
+  duration_ms: 0.682319
+  type: 'test'
+  ...
+# Subtest: accepted deletion keeps auth usable for a following list read
+ok 149 - accepted deletion keeps auth usable for a following list read
+  ---
+  duration_ms: 1.441913
+  type: 'test'
+  ...
+# Subtest: account guards are invalidated on unresolved authentication, even after recovery
+ok 150 - account guards are invalidated on unresolved authentication, even after recovery
+  ---
+  duration_ms: 1.945172
+  type: 'test'
+  ...
+# Subtest: sidebar hint suffix is stripped without modifying the live DOM
+ok 151 - sidebar hint suffix is stripped without modifying the live DOM
+  ---
+  duration_ms: 0.925585
+  type: 'test'
+  ...
+# Subtest: DOM scans cannot overwrite an API-provided title
+ok 152 - DOM scans cannot overwrite an API-provided title
+  ---
+  duration_ms: 1.143534
+  type: 'test'
+  ...
+# Subtest: regression: 96-item preparation halts after the first unrecoverable 401
+ok 153 - regression: 96-item preparation halts after the first unrecoverable 401
+  ---
+  duration_ms: 1.902438
+  type: 'test'
+  ...
+# Subtest: 10 records need two confirmations but no per-conversation approval
+ok 154 - 10 records need two confirmations but no per-conversation approval
+  ---
+  duration_ms: 1.781706
+  type: 'test'
+  ...
+# Subtest: 11 records must be explicitly approved before confirmation one
+ok 155 - 11 records must be explicitly approved before confirmation one
+  ---
+  duration_ms: 1.363555
+  type: 'test'
+  ...
+# Subtest: a failed record count remains unknown and can never be approved into zero
+ok 156 - a failed record count remains unknown and can never be approved into zero
+  ---
+  duration_ms: 0.344329
+  type: 'test'
+  ...
+# Subtest: backup mode downloads before second confirmation and requires saved acknowledgement
+ok 157 - backup mode downloads before second confirmation and requires saved acknowledgement
+  ---
+  duration_ms: 0.928901
+  type: 'test'
+  ...
+# Subtest: backup creation failure prevents every delete
+ok 158 - backup creation failure prevents every delete
+  ---
+  duration_ms: 0.559053
+  type: 'test'
+  ...
+# Subtest: prune never calls the backup callback and requires unknown-scope acknowledgement
+ok 159 - prune never calls the backup callback and requires unknown-scope acknowledgement
+  ---
+  duration_ms: 1.673693
+  type: 'test'
+  ...
+# Subtest: after direct deletion, a new prune review cannot inherit confirmations
+ok 160 - after direct deletion, a new prune review cannot inherit confirmations
+  ---
+  duration_ms: 0.764132
+  type: 'test'
+  ...
+# Subtest: content change with same record count blocks deletion
+ok 161 - content change with same record count blocks deletion
+  ---
+  duration_ms: 0.805093
+  type: 'test'
+  ...
+# Subtest: cancelling during the pre-delete read sends no POST
+ok 162 - cancelling during the pre-delete read sends no POST
+  ---
+  duration_ms: 0.347665
+  type: 'test'
+  ...
+# Subtest: account change during pre-delete read sends no POST
+ok 163 - account change during pre-delete read sends no POST
+  ---
+  duration_ms: 0.592954
+  type: 'test'
+  ...
+# Subtest: auth error during execution stops before other conversations
+ok 164 - auth error during execution stops before other conversations
+  ---
+  duration_ms: 0.553305
+  type: 'test'
+  ...
+# Subtest: backup raw response, checksum and import remain lossless
+ok 165 - backup raw response, checksum and import remain lossless
+  ---
+  duration_ms: 9.313922
+  type: 'test'
+  ...
+# Subtest: changed backup checksum is rejected
+ok 166 - changed backup checksum is rejected
+  ---
+  duration_ms: 2.339687
+  type: 'test'
+  ...
+# Subtest: encrypted sessionStorage cache still decrypts with the correct client context
+ok 167 - encrypted sessionStorage cache still decrypts with the correct client context
+  ---
+  duration_ms: 4.922471
+  type: 'test'
+  ...
+1..167
+# tests 167
+# suites 0
+# pass 167
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 747.979515

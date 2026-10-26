@@ -1,0 +1,162 @@
+[
+  {
+    "path": "visual-390-light-history.png",
+    "state": "history",
+    "theme": "light",
+    "viewport": 390,
+    "panelWidth": 380,
+    "horizontalOverflow": false,
+    "scrolling": [
+      "panel"
+    ]
+  },
+  {
+    "path": "visual-390-light-prune.png",
+    "state": "prune",
+    "theme": "light",
+    "viewport": 390,
+    "panelWidth": 380,
+    "horizontalOverflow": false,
+    "scrolling": [
+      "panel"
+    ]
+  },
+  {
+    "path": "visual-390-light-selected-review.png",
+    "state": "selected-review",
+    "theme": "light",
+    "viewport": 390,
+    "panelWidth": 380,
+    "horizontalOverflow": false,
+    "scrolling": [
+      "panel"
+    ]
+  },
+  {
+    "path": "visual-390-light-archive.png",
+    "state": "archive",
+    "theme": "light",
+    "viewport": 390,
+    "panelWidth": 380,
+    "horizontalOverflow": false,
+    "scrolling": [
+      "panel"
+    ]
+  },
+  {
+    "path": "visual-390-dark-history.png",
+    "state": "history",
+    "theme": "dark",
+    "viewport": 390,
+    "panelWidth": 380,
+    "horizontalOverflow": false,
+    "scrolling": [
+      "panel"
+    ]
+  },
+  {
+    "path": "visual-390-dark-prune.png",
+    "state": "prune",
+    "theme": "dark",
+    "viewport": 390,
+    "panelWidth": 380,
+    "horizontalOverflow": false,
+    "scrolling": [
+      "panel"
+    ]
+  },
+  {
+    "path": "visual-390-dark-selected-review.png",
+    "state": "selected-review",
+    "theme": "dark",
+    "viewport": 390,
+    "panelWidth": 380,
+    "horizontalOverflow": false,
+    "scrolling": [
+      "panel"
+    ]
+  },
+  {
+    "path": "visual-390-dark-archive.png",
+    "state": "archive",
+    "theme": "dark",
+    "viewport": 390,
+    "panelWidth": 380,
+    "horizontalOverflow": false,
+    "scrolling": [
+      "panel"
+    ]
+  },
+  {
+    "path": "visual-1440-light-history.png",
+    "state": "history",
+    "theme": "light",
+    "viewport": 1440,
+    "panelWidth": 1260,
+    "horizontalOverflow": false,
+    "scrolling": []
+  },
+  {
+    "path": "visual-1440-light-prune.png",
+    "state": "prune",
+    "theme": "light",
+    "viewport": 1440,
+    "panelWidth": 1260,
+    "horizontalOverflow": false,
+    "scrolling": []
+  },
+  {
+    "path": "visual-1440-light-selected-review.png",
+    "state": "selected-review",
+    "theme": "light",
+    "viewport": 1440,
+    "panelWidth": 1260,
+    "horizontalOverflow": false,
+    "scrolling": []
+  },
+  {
+    "path": "visual-1440-light-archive.png",
+    "state": "archive",
+    "theme": "light",
+    "viewport": 1440,
+    "panelWidth": 1260,
+    "horizontalOverflow": false,
+    "scrolling": []
+  },
+  {
+    "path": "visual-1440-dark-history.png",
+    "state": "history",
+    "theme": "dark",
+    "viewport": 1440,
+    "panelWidth": 1260,
+    "horizontalOverflow": false,
+    "scrolling": []
+  },
+  {
+    "path": "visual-1440-dark-prune.png",
+    "state": "prune",
+    "theme": "dark",
+    "viewport": 1440,
+    "panelWidth": 1260,
+    "horizontalOverflow": false,
+    "scrolling": []
+  },
+  {
+    "path": "visual-1440-dark-selected-review.png",
+    "state": "selected-review",
+    "theme": "dark",
+    "viewport": 1440,
+    "panelWidth": 1260,
+    "horizontalOverflow": false,
+    "scrolling": []
+  },
+  {
+    "path": "visual-1440-dark-archive.png",
+    "state": "archive",
+    "theme": "dark",
+    "viewport": 1440,
+    "panelWidth": 1260,
+    "horizontalOverflow": false,
+    "scrolling": []
+  }
+]
