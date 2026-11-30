@@ -1,20 +1,35 @@
-M365 Copilot Exporter 2.3.0
+ISC4 Chat Exporter 3.1.2
+Chủ sản phẩm: minh8356. GitHub: ngayhomay.
 
-CÀI ĐẶT
-Thay toàn bộ mã trong Tampermonkey Editor bằng M365-Copilot-Exporter-2.3.0.user.js hoặc Copilot-2.3.0.txt, Save, chỉ bật một exporter và Ctrl+F5 trang Copilot.
+CÀI BẢN CHÍNH
+Chạy bun run build. Mở chrome://extensions hoặc edge://extensions, bật Developer mode, chọn Load unpacked và chọn dist/isc4-extension. Chrome tối thiểu 116 hoặc Chromium tương thích.
+Nếu có ISC4-Chat-Exporter-3.1.2-extension.zip cục bộ, giải nén rồi chọn thư mục chứa manifest.json. Không có tuyên bố 3.1.2 đã publish.
+Mở ISC4, chọn tab hội thoại, bấm Capture current tab. Full workspace mở giao diện đầy đủ.
 
-PRUNE ALL
-Bấm Prune all, sau đó bấm Accept. Không review từng chat, không đếm records, không gõ cụm xác nhận, không so sánh nội dung và không backup.
-Hộp Accept hiện số chat và phạm vi thực tế. Nếu API trả rỗng, có thể dùng các ID đã biết; không cam kết đó là toàn bộ lịch sử tài khoản.
-Prune all bỏ qua bộ lọc và các dòng đang chọn. Cancel không xóa. Stop after current dừng sau request hiện tại.
+NÂNG CẤP
+Backup library trước. Build lại, bấm Reload tại trang extensions rồi tải lại trang chat.
+Tắt userscript exporter cũ trước khi mở M365 history tools của extension để tránh giao diện/hook trùng.
+Nếu chỉ dùng userscript M365 tương thích, thay toàn bộ mã trong Tampermonkey Editor bằng ISC4-Chat-Exporter-3.1.2.user.js hoặc ISC4-Chat-Exporter-3.1.2.txt, Save và chỉ bật một bản. Hai file giống hệt nhau. Bản 2.3 được lưu lịch sử dưới source/.
 
-DELETE SELECTED
-Giữ nguyên review trên 10 records, kiểm tra nội dung và xác nhận hai lần. Có backup hoặc không backup như trước.
+THU THẬP VÀ THƯ VIỆN
+16 adapter DOM độc lập chỉ lấy nội dung đang render, không tải toàn bộ lịch sử API. Thinking chỉ có khi đã hiển thị. Chưa xác minh trên tài khoản thật; không cam kết ngang các API loader của nguồn khảo sát 4.5.1.
+Chọn message, sắp thứ tự và gộp các snapshot cục bộ. Remove local copy không xóa hội thoại trên website.
+Import ISC4 JSON/library, M365 archive v1, ChatGPT mapping được hỗ trợ và Markdown/TXT. Chưa có HTML import. Import không khôi phục lịch sử server.
 
-LƯU Ý
-Restore cục bộ không hoàn tác xóa trên Copilot. Xem TEST-REPORT.md cho kết quả kiểm thử thực tế; bằng chứng giả lập lịch sử không xác nhận bản 2.3.0 hoặc tenant thật của bạn.
+XUẤT
+Markdown semantic không chứa HTML bố cục chat. HTML an toàn, ảnh là link, toán giữ TeX.
+Print / Save as PDF dùng hộp in cục bộ của trình duyệt, không tự tải PDF.
+DOCX chỉnh sửa được nhưng ảnh là link, toán là TeX và nội dung lồng phức tạp bị làm phẳng. PNG là snapshot chữ, không nhúng media.
+Assets ZIP tải theo yêu cầu và quyền được cấp; xem manifest cho mục đã lưu, chưa tải và lỗi.
+Notion dùng API chính thức, token chỉ giữ trong trusted extension session storage. Người dùng đọc, preview và xác nhận tạo page. Không cookie clipper, tự đồng bộ hay tự retry ghi. Đọc thiếu có cảnh báo.
 
-TÀI LIỆU
-README.md: mục đích và lợi ích. docs/ARCHITECTURE.md: kiến trúc và luồng dữ liệu.
-docs/USAGE.md: hướng dẫn và xử lý lỗi. TEST-REPORT.md: kết quả kiểm thử thực tế.
+M365 HISTORY TOOLS
+Đây là workflow quản lý M365 riêng, không phải khả năng xóa của các adapter DOM.
+Prune all rồi Accept một lần sẽ bắt đầu xóa, không đọc nội dung và không backup. Đọc số ID và Scope trước Accept; known IDs không bảo đảm toàn bộ lịch sử. Prune bỏ qua bộ lọc và dòng đang tick. Cancel không xóa; Stop after current dừng sau request hiện tại.
+Delete selected giữ review trên 10 records, kiểm tra nội dung, hai xác nhận và backup tùy chọn. Lỗi hoặc kết quả POST không rõ sẽ dừng, không tự gửi lại. Không có chức năng xóa ở provider khác.
+
+DỮ LIỆU VÀ KIỂM THỬ
+Archive/library không mã hóa. Giữ riêng backup, token, cookie và nội dung chat. Kết quả theo phiên bản ở TEST-REPORT.md; số đếm cũ không xác nhận bản mới hoặc tenant thật.
+Không phân phối code, dịch vụ hoặc assets SaveAI. Giữ LICENSE và THIRD-PARTY-NOTICES.txt theo nghĩa vụ pháp lý.
+Chi tiết: README.md, docs/USAGE.md, docs/ARCHITECTURE.md, docs/README.en.md và docs/ISC4-RELEASE-3.1.2.md.
 GitHub: https://github.com/ngayhomay/copilot-chat-management

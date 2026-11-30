@@ -1,4 +1,154 @@
-# Validation - 2.3.0
+# ISC4 Chat Exporter 3.1.2 — migration audit
+
+## Current verification — 2026-11-30
+
+- `bun install --frozen-lockfile` with Bun 1.4.3: passed. Build checks package,
+  runtime and manifest version 3.1.2 before generating the extension/JS/TXT pair.
+- `node --test --test-reporter=spec tests/*.test.cjs`: **262/262 passed**,
+  no failures, cancellations or skips; Node 25.9.0 on Windows. This includes
+  real Chromium fixtures for 16 providers and the ChatGPT structural variants.
+- `python -m unittest discover -s tests -p test_release.py`: **5/5 passed**.
+  Temporary builds verify rejection of stale source/output, added files,
+  invalid version, missing evidence, unsafe paths and invalid checksums.
+- `uv run tests/extension_checks.py`: **27 real unpacked-MV3/export checks passed**.
+  The new fixture proves explicit visible-only capture does not use a cached
+  API response; automatic passive response handling is separately exercised
+  with a Claude fixture. Existing selection, persisted library, Notion review,
+  DOCX/PNG/ZIP/PDF and 390/1440 light/dark layout checks remain covered.
+- `uv run tests/browser_225.py`: **35/35 M365 compatibility scenarios passed**.
+  Runner and result filename now derive version from package.json.
+- New module regressions cover navigation before save, ChatGPT identity mismatch,
+  metadata-only recapture, snapshot hash collisions, reuse of pre-upgrade v1 IDs,
+  corrupt library preservation and nested-collection provenance/deduplication.
+- M365 protocol/archive/delete/prune/report cores have no source changes relative
+  to the tracked 2.3 baseline. API/storage/deletion traffic in tests is synthetic;
+  this audit made no live Notion writes or provider-history deletions.
+- Prior results below are historical. This run does not revalidate prior private
+  Notion credentials or claim live provider/tenant/API stability.
+
+Versioned summaries: `tests/release-evidence/3.1.2/`. Local detailed logs, exports
+and screenshots are under ignored `tests/browser-evidence/current/`.
+
+## Historical 3.1.1 — automatic capture / simplified Notion
+
+## 3.1.1 verification
+
+-254/254 module tests passed;26 real unpacked-MV3/export scenarios and35/35 M365
+  compatibility browser scenarios passed. Syntax/diff checks exited0.
+- RED before fix: main Capture failed on a zero-message DOM shell despite a valid
+  conversation API;parser rejected the whole chat for image-pointer/thinking/tool
+  and unknown content. GREEN afterward:main Capture auto-loads ChatGPT;explicit
+  visible-only mode remains separate;401 does not save a partial fallback.
+- Unsupported or unresolved content is marked in readable output with raw retained
+  in library backup,not silently discarded. This does not prove binary asset download.
+- Notion network fixture verifies valid token +404 destination cannot preview/write,
+  restoring access permits exactly one confirmed POST,disconnect blocks preview,
+  lock persists,unknown outcomes are never replayed. Async tests await completion
+  before changing mock permission state;no timing sleeps introduced.
+- Live read-only Notion checks:GET users/me200 and destination metadata404.
+  No real write,permission change or secret persistence in project artifacts.
+- Simplified panel captured1440/390 light/dark and inspected;no horizontal overflow.
+- Private ChatGPT account remains unobserved;no claim the exact private URL is
+  live-verified. LSP tools unavailable;syntax/runtime and browser checks used.
+
+## Historical 3.1.0 verification
+
+## 3.1.0 verification
+
+-251/251 module tests,24 real unpacked-MV3/export checks,35/35 M365 scenarios pass.
+- Final same-client token invariant adds one regression:46/46 Notion tests passed
+  after that change and24 MV3/export checks reran clean. Full suite has252 tests;
+  unchanged tests were not rerun after that final isolated client-lifetime fix.
+- New loader scenario has main,iframe and zero DOM message selectors. Explicit
+  session-backed GET returns current conversation; branch labels and raw retained.
+- Loader rejects route navigation/identity mismatch/HTTP failures without retry;
+  authorization/device values are not returned. Hidden root does not invalidate
+  active branch; other unsupported formats fail closed.
+- Notion validates connection,preflights parent before preview,no POST on failures;
+  locked parent persists,disconnect retains it,changed account blocks create.
+- Captured desktop/mobile light/dark connection panels,inspected rendered controls.
+- Synthetic provider/auth responses only;no live ChatGPT compatibility proof and
+  no real Notion writes. LSP daemon unreachable;syntax/runtime checks used instead.
+
+## Historical 3.0.2 ChatGPT turn capture
+
+## 3.0.2 verification
+
+-242/242 module tests passed; provider browser test now covers18 structural
+  fixtures (original16 plus ChatGPT turn-role and content-unit variants).
+- New variants failed before selector correction and passed afterward; stable
+  turn/selection IDs and exclusion of sidebar/control/hidden content checked.
+-20 real unpacked-MV3/export fixture scenarios passed, including data-turn
+  capture and downloading structural diagnostics without conversation text/URL.
+- Diagnose control captured at1440/390 widths in light/dark; live signed-in
+  ChatGPT conversation remains unverified, not inferred from fixture success.
+- M365 regression was rerun on3.0.2:35/35 passed; this patch changes provider
+  capture, diagnostics and version metadata, not M365 management or Notion connection.
+- JavaScript/Python language servers are unavailable in this environment;
+  runtime syntax and browser/regression checks are used, not claimed typechecks.
+
+## Historical 3.0.1 capture/Notion correction
+
+## Current patch verification
+
+- Full module suite:242/242 passed. Real unpacked-MV3 fixture checks:18 passed.
+  M365 compatibility:35/35 passed. No live provider or Notion content write.
+- Reproduced browser mechanism: a collector exception can leave an injection
+  result without `result`; the previous parser then emitted the schema error.
+  Structured collector error envelopes now preserve the actual cause; absent
+  main-frame results have a capture-specific actionable error.
+- DOM collector now uses ISOLATED world. ChatGPT fixture with restrictive CSP/
+  TrustedTypes, empty/loading content and overwritten page helpers passed.
+  CSP alone did not reproduce the user's failure, so it is not claimed as cause.
+- Session Notion scan request/response logic passed mocked same-origin tests;
+  picker rendering passed a synthetic sanitized-RPC fixture. Private endpoint
+  compatibility on the user's signed-in session is unverified because browser
+  attach was not enabled. Do not interpret it as live profile-scan proof.
+- Official Notion MCP OAuth succeeded in OmO; connected status reported67 tools.
+  Read-only discovery fetched `notion://docs/memory` and verified account/workspace.
+  No memory recall/save/import, page/database creation or persistent guidance write.
+- BrowserSkill CLI/daemon installed after resolving missing PowerShell hash
+  module; Edge extension registration awaits user enable. User chose not to enable
+  now; no live browser tab was controlled.
+- Current userscript version3.0.1. Reload unpacked extension and refresh target
+  tabs; file-on-disk edits alone do not update an already loaded extension worker.
+
+## Historical local3.0.0 verification
+
+## Current implementation
+
+- `bun install --frozen-lockfile --no-save`: dependency integrity/lock consistency passed. KaTeX0.19.1 is bundled offline; its MIT license is in `licenses/`.
+- `bun run build` through the session's Bun1.4.3 runtime: MV3 extension and M365 compatibility userscript built successfully. The userscript is306,788 bytes; extension bundles add trusted workspace/background and offline math renderer.
+- `node --test tests/*.test.cjs`: **239/239 passed**, zero failed/cancelled, including existing M365 contracts, document/library, export, official Notion wire fixtures, provider API normalization and real Chromium fixtures for16 DOM adapters.
+- `uv run tests/extension_checks.py`: **15 real unpacked-MV3/export checks passed** on Chromium145.0.7632.6 with a temporary profile and synthetic provider pages. Covers trusted background capture, message selection, Markdown/DOCX/PNG/JSON/assets downloads, actual Chromium PDF bytes, persistence, ordered merge, Notion destination preview, inert HTML import and passive same-conversation API capture.
+- `uv run tests/browser_225.py`: **35/35 M365 compatibility browser scenarios passed** with synthetic API/storage; no tenant access or real deletion.
+- Workspace screenshots at390/1440 widths under light/dark are in `tests/browser-evidence/current/isc4/`; generated PDF/PNG/DOCX/ZIP samples are beside them. They were inspected, not inferred from count alone.
+- `uv run scripts/package-release.py`: verified94 full-package entries and4 download assets, including installable extension ZIP and JS/TXT equality. Current scripts/extension/src/licenses are packaged; supplied4.5.1, historical source and old2.x screenshots/logs are excluded. Version3.0 evidence summaries are under `tests/release-evidence/3.0.0/`.
+- LSP executables remain unavailable. No static type-check or live provider-stability claim is made.
+- Gate review found two cross-module handoff defects not covered by the earlier suite: recapture opened the original ID, and Notion unknown-write status was lost in RPC/UI. Saved IDs now propagate to capture/import/combine/read callers, and the Notion create dialog/status explicitly warns that a page may exist before a new send. New module and real-workspace regressions pass; no real Notion write was made.
+- Final independent gate: APPROVE after focused regression checks of both fixes in source and rebuilt bundles. This is a local handoff; no3.0 GitHub release or browser-store publication was performed.
+
+## Fidelity and scope
+
+DOM capture is visible-only; passive read-response snapshots can provide API-response scope only for recognized envelopes matched to the current route. No new adapter claims full account history, active pagination or hidden reasoning recovery. Browser fixtures prove parser/injection contracts, not every production site build.
+
+HTML/PDF math uses offline native MathML; DOCX and PNG retain TeX. Remote images remain links in styled HTML/DOCX, while explicit asset ZIP can download image bytes after permission. DOCX nested Markdown is flattened; PNG is a bounded text snapshot and rejects oversized canvases. Print / Save as PDF opens the local browser dialog, not an automatic PDF download button.
+
+Notion unit tests mock official HTTP requests. Extension UI tests verify review before send; no real token, Notion write, tenant capture or delete was performed. No third-party PDF service, telemetry, commercial entitlement code or SaveAI asset is shipped.
+
+## Reproduce current version
+
+```sh
+bun install --frozen-lockfile
+bun run build
+node --test tests/*.test.cjs
+uv run --with playwright==1.58.0 playwright install chromium
+uv run tests/extension_checks.py
+uv run tests/browser_225.py
+uv run scripts/package-release.py
+```
+
+## Historical validation - 2.3.0
 
 ## Current release verification
 

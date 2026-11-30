@@ -10,7 +10,8 @@ from urllib.parse import urlparse, parse_qs
 from playwright.sync_api import sync_playwright, expect
 
 ROOT = Path(__file__).resolve().parent.parent
-SOURCE = Path(os.environ.get('SCRIPT_UNDER_TEST', ROOT / 'M365-Copilot-Exporter-2.3.0.user.js')).read_text(encoding='utf-8')
+VERSION = json.loads((ROOT / 'package.json').read_text(encoding='utf-8'))['version']
+SOURCE = Path(os.environ.get('SCRIPT_UNDER_TEST', ROOT / f'ISC4-Chat-Exporter-{VERSION}.user.js')).read_text(encoding='utf-8')
 # The fixture uses zero inter-item pacing; the shipped bundle retains 600 ms.
 SOURCE = SOURCE.replace("settings.spacingMs)) : 600;", "settings.spacingMs)) : 0;")
 OUT = Path(os.environ.get('BROWSER_EVIDENCE_DIR', ROOT / 'tests' / 'browser-evidence' / 'current'))

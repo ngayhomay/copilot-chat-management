@@ -1,148 +1,79 @@
-# M365 Copilot Exporter
+# ISC4 Chat Exporter 3.1.2
 
-**Sao lưu, đọc lại và quản lý lịch sử Microsoft 365 Copilot ngay trong trình duyệt.**
+**Thu thập hội thoại đang hiển thị, giữ thư viện cục bộ và xuất tài liệu dễ dùng lại.**
 
-[English](docs/README.en.md) | [Kiến trúc](docs/ARCHITECTURE.md) | [Hướng dẫn](docs/USAGE.md) | [Kiểm thử](TEST-REPORT.md) | [Thay đổi](CHANGELOG.md)
+Chủ sản phẩm: **minh8356**, GitHub **[ngayhomay](https://github.com/ngayhomay/copilot-chat-management)**.
+Đây là công cụ cộng đồng, không phải sản phẩm chính thức của các nhà cung cấp AI.
 
-Đây là userscript cài bằng Tampermonkey, dựa trên các dự án MIT của
-[ganyuke](https://github.com/ganyuke/copilot-exporter) và
-[Tim Moss](https://github.com/site-speed/M365-Copilot-Chat-Export-userscript).
-Đây là bản bảo trì cộng đồng, không phải sản phẩm hoặc bản phát hành chính thức của Microsoft.
+[English](docs/README.en.md) | [Hướng dẫn](docs/USAGE.md) | [Kiến trúc](docs/ARCHITECTURE.md) | [Đóng góp](CONTRIBUTING.md) | [Thay đổi](CHANGELOG.md)
 
-## Dự án dùng để làm gì?
+Đợt kiểm tra migration ngày 2026-11-30: [cấu hình, phạm vi và quy trình nâng cấp](docs/MIGRATION-STATUS.md).
 
-Copilot lưu hội thoại trên dịch vụ Microsoft. Công cụ này giúp người dùng lấy
-dữ liệu mà tài khoản hiện tại được phép đọc, lưu thành tệp do mình quản lý,
-đọc lại ngoại tuyến và chủ động xóa các hội thoại khi cần.
+## Cài extension, bản chính
 
-| Nhu cầu | Chức năng | Lợi ích thực tế |
-|---|---|---|
-| Giữ bản sao hội thoại | Backup JSON giữ phản hồi gốc, dữ liệu chuẩn hóa, lỗi và metadata | Có bản lưu kiểm tra được, không chỉ ảnh chụp màn hình |
-| Đọc và chia sẻ nội dung | Review ZIP với HTML liên kết, Markdown đầy đủ hoặc dễ đọc | Duyệt nhiều hội thoại, tìm nội dung và gửi bản đọc phù hợp |
-| Chuyển đổi dữ liệu | Raw JSON và JSON dạng ChatGPT | Phục vụ xử lý tiếp bằng công cụ khác; không phải API khôi phục lịch sử |
-| Mở lại bản sao | Import / restore locally | Đọc, tìm và xuất lại archive mà không ghi lên Copilot |
-| Dọn một số hội thoại | Delete selected có review và tùy chọn backup | Kiểm tra đúng dữ liệu trước khi xóa có chọn lọc |
-| Dọn nhanh tập ID đã biết | Prune all rồi Accept một lần | Xóa theo phạm vi hiển thị mà không tải nội dung từng hội thoại |
-| Chẩn đoán danh sách rỗng hoặc đăng nhập | Kiểm tra sign-in, so sánh request profile, log có lọc | Phân biệt lỗi xác thực, lỗi cấu trúc và danh sách chưa xác minh |
+Yêu cầu Chromium hỗ trợ Manifest V3, Chrome 116 trở lên hoặc trình duyệt tương thích.
 
-Không cần triển khai backend hay cung cấp API key riêng. Userscript dùng phiên
-đăng nhập Copilot đang có và chỉ gọi các endpoint Microsoft mà mã hỗ trợ.
+1. Từ source hiện tại, chạy `bun install --frozen-lockfile` rồi `bun run build`. Thư mục cài là `dist/isc4-extension`.
+2. Mở `chrome://extensions` hoặc `edge://extensions`, bật **Developer mode**.
+3. Chọn **Load unpacked**, trỏ tới `dist/isc4-extension`, không chọn thư mục source hay file ZIP.
+4. Mở ISC4 từ biểu tượng extension, dùng sidepanel hoặc **Full workspace**.
+5. Mở hội thoại được hỗ trợ, chọn tab trong workspace rồi bấm **Capture current tab**.
 
-## Cài đặt
+Nếu trang đã hiển thị hội thoại nhưng capture báo không thấy message, bấm
+**Diagnose capture** và gửi file JSON vừa tải. File chỉ có version và số đếm
+cấu trúc DOM, không có nội dung chat, URL hội thoại, token hoặc cookie.
 
-1. Cài Tampermonkey trong trình duyệt Chromium phù hợp với chính sách của bạn.
-2. Tải file `.user.js` tại [GitHub Releases](https://github.com/ngayhomay/copilot-chat-management/releases).
-3. Mở Tampermonkey → Dashboard → exporter → Editor, thay **toàn bộ mã**, rồi Save.
-4. Chỉ bật **một** bản exporter; tải lại trang Copilot bằng Ctrl+F5.
-5. Mở **Copilot Backup** để quét, xuất, import hoặc quản lý hội thoại.
+Nếu có gói `ISC4-Chat-Exporter-3.1.2-extension.zip` được tạo cục bộ, giải nén trước rồi Load unpacked thư mục chứa `manifest.json`. Tài liệu này không xác nhận 3.1.2 đã được publish trên GitHub hoặc cửa hàng extension.
 
-File `Copilot-<version>.txt` là bản dự phòng có nội dung byte-identical với
-`.user.js`. Cập nhật tệp trên ổ đĩa không tự cập nhật userscript đã cài.
-Các URL auto-update của upstream được bỏ để tránh ghi đè bản tùy biến.
+### Nâng cấp và bản tương thích M365
 
-Các trang được khai báo trong userscript: `m365.cloud.microsoft`,
-`copilot.cloud.microsoft` và các đường dẫn chat được hỗ trợ trên
-`microsoft365.com` / `www.microsoft365.com`. Cần đăng nhập tài khoản có quyền
-Microsoft 365 Copilot; khả năng API thực tế còn phụ thuộc tenant và chính sách.
+Backup library trước khi thay bản cài. Với extension unpacked, build lại và bấm **Reload** tại trang extensions; tải lại các tab hội thoại. Không xóa bản cài/storage nếu chưa giữ bản sao cần thiết.
 
-## Prune all và Delete selected khác nhau thế nào?
+**Tắt userscript exporter cũ trước khi dùng M365 history tools trong extension**, tránh hai giao diện và hook trùng nhau. Bản userscript độc lập chỉ dành cho workflow M365 tương thích: `ISC4-Chat-Exporter-3.1.2.user.js` và `ISC4-Chat-Exporter-3.1.2.txt` ở root có nội dung giống hệt nhau. Trong Tampermonkey Editor, thay toàn bộ mã, Save và chỉ bật một bản. Sửa file trên ổ đĩa không tự cập nhật bản đã cài. Bản 2.3 được lưu lịch sử dưới `source/`, không còn là entrypoint chính.
 
-**Prune all → Accept là bắt đầu xóa, không tạo backup.** Hộp xác nhận hiển thị
-số hội thoại và phạm vi ID trước khi bạn bấm Accept. Cancel không gửi lệnh xóa.
+## Phạm vi thu thập
 
-| Hành vi | Prune all | Delete selected |
-|---|---|---|
-| Đọc nội dung để đếm records | Không | Có |
-| Duyệt riêng hội thoại trên 10 records | Không | Có |
-| So sánh nội dung sau review | Không | Có |
-| Xác nhận | Một nút Accept | Hai bước, gồm cụm xác nhận |
-| Backup trước xóa | Không | Theo chế độ đã chọn, kèm xác nhận đã lưu |
-| Bộ lọc và các dòng đang tick | Bỏ qua | Dùng tập được chọn |
-| Tập ID | Chốt trước Accept | Chốt trong phiên review |
+**Capture current tab** ở chế độ mặc định **Full chat (ChatGPT)** đọc API của hội thoại ChatGPT đang mở, không phụ thuộc
+DOM message đã render. Hiển thị nhánh `current_node`, giữ mapping các nhánh khác
+trong raw JSON và vẫn ghi history unknown. Không scan mọi conversation trong account.
+Xem [bản3.1.2](docs/ISC4-RELEASE-3.1.2.md). M365 vẫn có history tools riêng.
 
-Nếu GetChats trả danh sách rỗng hợp lệ nhưng có ID đã biết từ trang/cache,
-prune vẫn dùng các ID đó và ghi **Scope: known IDs only**. Đây không phải bằng
-chứng rằng toàn bộ lịch sử tài khoản đã được liệt kê. ID phát hiện sau Accept
-không tự được thêm vào lần xóa đang chạy.
+Không còn nút full-load riêng. Chế độ **Visible snapshot only** chỉ dùng khi muốn
+lưu phần đang render và không được tự chọn khi API lỗi. Notion có một luồng chính:
+token → **Connect & check** → destination/lock → **Review & send**.
 
-Cả hai luồng giữ kiểm tra tài khoản và xác thực, gửi tuần tự và không tự gửi
-lại lệnh xóa đã thử trong cùng tab/tài khoản. Kết quả lỗi hoặc không rõ sẽ dừng
-lô. **Stop after current** cho request đang gửi kết thúc rồi không gửi mục kế
-tiếp. API accepted không đồng nghĩa đã kiểm chứng độc lập việc biến mất ở mọi
-giao diện hoặc hệ thống lưu giữ của Microsoft.
+Registry hiện có **16 adapter DOM được viết độc lập**: ChatGPT, Claude, Gemini, DeepSeek, Grok, Microsoft Copilot, Microsoft 365 Copilot, GitHub Copilot, Perplexity, Yuanbao, NotebookLM, Kimi, Qwen, Doubao, Google AI Studio và Google Search AI. Host/path hợp lệ do `src/providers/registry.js` quyết định; không phải mọi trang trên cùng tên miền đều được hỗ trợ.
 
-## Kiến trúc
+Các adapter DOM lấy nội dung đã render: `messages: visible-only`, `history: unknown`. Với các response đọc JSON được trang tải sau khi extension hoạt động, observer có thể giữ snapshot thụ động và dùng nó khi URL khớp đúng conversation, ghi `api-response`. Không lấy token request, không tự tải/phân trang toàn bộ lịch sử và không phục hồi thinking chưa nhận được. Chưa xác minh độ ổn định trên tài khoản thật. Nguồn khảo sát 4.5.1 có các API loader phong phú hơn; ISC4 **không cam kết full-history parity** với nguồn đó. Poe và Tongyi không nằm trong registry hỗ trợ.
 
-```text
-Trang Copilot + phiên đăng nhập
-              |
-         CopilotCore
-   auth / discovery / API / log
-              |
-           ExportUI
-    +---------+-----------+----------------+
-    |                     |                |
- ArchiveCore          DeleteCore      QuickPruneCore
- raw + schema         review chọn     ID snapshot
- import + hash        hai xác nhận    một Accept
-    |
- Markdown + ReportCore + ZIP
-    |
- Tệp tải về do người dùng quản lý
-```
+## Thư viện, nhập và xuất
 
-Các lớp dữ liệu và renderer xử lý dữ liệu thuần; UI điều phối thao tác;
-state machine xóa kiểm soát trạng thái và mục tiêu; lớp API quản lý xác thực và
-ranh giới request. Bản phân phối là một userscript để cài trực tiếp.
-Chi tiết module, luồng dữ liệu và giới hạn nằm trong [ARCHITECTURE.md](docs/ARCHITECTURE.md).
+- Library lưu snapshot cục bộ, chọn message theo ID, sắp thứ tự và gộp hội thoại từ nhiều provider. **Remove local copy** chỉ xóa bản trong thư viện, không xóa trên website.
+- Import ISC4 document/library JSON, M365 archive schema v1 và các ChatGPT mapping mà legacy reader hỗ trợ; Markdown/TXT và HTML export được nhập thành nội dung readable. HTML được parse inert, bỏ script/control, không tái tạo raw/role đã mất. Import không phục hồi lịch sử lên server.
+- Markdown có cấu trúc semantic, không chèn HTML/CSS để giả lập bố cục chat. HTML là tài liệu an toàn, không chạy HTML/script tùy ý; ảnh từ xa thành link, công thức được typeset MathML cục bộ bằng KaTeX, code phổ biến có màu token.
+- **Print / Save as PDF** mở hộp in của trình duyệt và xử lý cục bộ, không tự tải file PDF.
+- DOCX chỉnh sửa được, nhưng ảnh là link, toán là TeX, Markdown lồng phức tạp bị làm phẳng. PNG là snapshot chữ qua canvas, không nhúng media hay typeset công thức.
+- Markdown + assets ZIP chỉ tải assets khi bạn yêu cầu và cấp quyền cần thiết. Manifest ghi mục đã lưu, chưa tải và lỗi; attachment và ảnh reference-style vẫn có thể chỉ là link.
+- **Scan signed-in Notion** đọc workspace/destination có sẵn và gần đây ngay trong tab Notion đang đăng nhập, không cần token để scan; đây không phải danh sách mọi browser profile hay toàn bộ lịch sử. API token vẫn là kết nối riêng để đọc/ghi nội dung, MCP OAuth là kết nối của coding agent. Xem [ba loại kết nối](docs/NOTION-CONNECTIONS.md). Không tự đồng bộ, giả Origin hoặc retry ghi.
 
-## Dữ liệu và giới hạn
+## M365 history tools là luồng riêng
 
-- `backup.json` là archive chính; Markdown và ChatGPT JSON là định dạng phái sinh.
-- Archive không mã hóa và chứa nội dung hội thoại gốc. Giữ riêng các file backup;
-  không đưa chúng vào issue công khai.
-- SHA-256 giúp phát hiện thay đổi dữ liệu, không chứng minh nguồn gốc hoặc mã hóa.
-- Log lọc tokens, cookies và nội dung thông điệp; ID hội thoại vẫn có thể xuất hiện.
-- Attachment chỉ có metadata/link, không có toàn bộ bytes của tệp đính kèm.
-- Danh sách API có thể thiếu vì giới hạn, quyền, retention hoặc thay đổi endpoint.
-- Import / restore locally **không hoàn tác xóa server và không tạo lại lịch sử Copilot**.
-- Không có standalone viewer HTML đi kèm gói hiện tại; import JSON bằng exporter.
-- Tất cả bằng chứng trình duyệt trong dự án dùng tài khoản và request giả lập.
-  Chưa xác minh Tampermonkey/CORS/quyền xóa trên tenant thật.
+Nút này mở workflow quản lý M365 hiện có, không biến adapter DOM thành API full-history. **Prune all** chỉ có một **Accept**, không đọc nội dung và không backup. **Delete selected** giữ review, kiểm tra thay đổi, hai xác nhận và backup tùy chọn. Phạm vi known IDs không chứng minh toàn bộ lịch sử. Không provider nào khác có chức năng xóa. Xem [hướng dẫn](docs/USAGE.md) trước khi dùng.
 
-## Phát triển và kiểm thử
-
-Bun >=1.3 build từ module ES trong `src/`; Node >=22.12 chạy bộ logic.
-`uv` quản lý Python cho Chromium runner và đóng gói phát hành.
+## Build và đóng gói cục bộ
 
 ```sh
+bun install --frozen-lockfile
 bun run build
-node --check M365-Copilot-Exporter-2.3.0.user.js
-node --test tests/*.test.cjs
-uv run --with playwright==1.58.0 playwright install chromium
-uv run tests/browser_225.py
 uv run scripts/package-release.py
 ```
 
-Trên máy đã có Chrome, có thể đặt `CHROMIUM_EXECUTABLE` trỏ tới executable.
-Xem [hướng dẫn phát triển](CONTRIBUTING.md) và [báo cáo kiểm thử](TEST-REPORT.md)
-để biết phiên bản, kết quả hiện tại và cách phân biệt bằng chứng cũ với lần chạy mới.
+Build tạo extension và hai file userscript ở root. Packager tạo `dist/ISC4-Chat-Exporter-3.1.2-extension.zip`, `dist/ISC4-Chat-Exporter-3.1.2-full.zip`, bản sao JS/TXT và `dist/SHA256SUMS.txt`. Đóng gói không chạy test và không publish. Xem [ghi chú 3.1.2](docs/ISC4-RELEASE-3.1.2.md) và [CONTRIBUTING.md](CONTRIBUTING.md).
 
-Build tạo `M365-Copilot-Exporter-2.3.0.user.js` và `Copilot-2.3.0.txt`
-có nội dung giống hệt nhau. Gói ZIP nằm trong `dist/`; đóng gói không chạy test
-và không tự phát hành. `source/` chỉ giữ lịch sử, không tham gia build hiện tại.
-Bản 2.3.0 đã đạt 170 kiểm thử logic và 35 ca Chromium giả lập; xem
-`TEST-REPORT.md` để biết lệnh, phạm vi và giới hạn kiểm chứng.
+Bản 3.1.2 đã qua 262 kiểm thử module, 5 kiểm thử integrity release, 27 kiểm tra MV3/export thật với dữ liệu giả lập và 35 ca M365 compatibility. Fixture không chứng minh capture, API hay xóa trên tenant thật. Xem [TEST-REPORT.md](TEST-REPORT.md) theo đúng phạm vi được ghi.
 
-Bản 2.3.0 tách module nhỏ theo trách nhiệm, dùng chung tiện ích ID/snapshot trong
-`src/data.js` và lựa chọn thuần trong `src/selection.js`. `DeleteCore` chỉ giữ
-selected direct/backup; mọi prune thuộc `QuickPruneCore`. Cách tách này giúp sửa
-và kiểm thử từng phần mà không vá chuỗi trên bản cũ. Quyết định đã được chấp nhận,
-được triển khai trong mã nguồn: [REDESIGN.md](docs/REDESIGN.md).
+## Dữ liệu và giấy phép
 
-## Giấy phép và đóng góp
+Archive/library không mã hóa, có thể chứa nội dung riêng và raw snapshot. Giữ backup riêng; không gửi token, cookie hoặc hội thoại thật lên issue. Notion và tải assets là thao tác mạng có chủ đích, không phải xử lý hoàn toàn offline.
 
-Phát hành theo [MIT](LICENSE), giữ bản quyền và ghi nhận upstream trong
-[THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt). Báo lỗi kèm phiên bản,
-bước tái hiện và log đã kiểm tra loại bỏ dữ liệu riêng. Không gửi token, cookie
-hay archive hội thoại thật lên GitHub.
+ISC4 không phân phối code, dịch vụ hay assets SaveAI. Thư mục khảo sát `4.5.1_0/` bị ignore và không phải đầu vào build. [MIT](LICENSE) và [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt) giữ ghi nhận pháp lý của mã tái sử dụng; đổi thương hiệu không xóa nghĩa vụ đó.

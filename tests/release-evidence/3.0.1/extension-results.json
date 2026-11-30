@@ -1,0 +1,23 @@
+{
+  "network": "synthetic provider; no tenant or Notion writes",
+  "results": [
+    "real MV3 capture -> trusted background -> library -> workspace",
+    "message selection -> semantic Markdown download",
+    "docx valid download artifact",
+    "png valid download artifact",
+    "json valid download artifact",
+    "assets valid download artifact",
+    "safe preview -> actual Chromium PDF bytes",
+    "desktop/mobile light/dark captures without page overflow",
+    "library persists across workspace reload",
+    "ordered local collection merge retains source document",
+    "Notion send requires destination/content preview; no real write made",
+    "Notion/local HTML file imports inert readable content without script execution",
+    "passively observed same-conversation API snapshot is normalized without token capture",
+    "changed recapture opens actual new snapshot identity while retaining the original",
+    "uncertain synthetic Notion create warns visibly and is never replayed automatically",
+    "empty or loading provider page reports collector cause instead of a document schema error",
+    "isolated collector remains usable when page JavaScript replaces common helpers",
+    "session destination picker displays sanitized RPC metadata without API-token entry (synthetic scan response)"
+  ]
+}

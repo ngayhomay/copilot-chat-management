@@ -1,0 +1,148 @@
+{
+  "browser": "151.0.7922.71",
+  "network": "All API and storage mocked; no live tenant",
+  "total": 35,
+  "passed": 35,
+  "results": [
+    {
+      "case": "case_225_two_click_prune_no_content_reads_or_downloads",
+      "status": "PASS"
+    },
+    {
+      "case": "case_225_empty_list_46_known_only_accept_once",
+      "status": "PASS"
+    },
+    {
+      "case": "case_225_cancel_sends_no_post_and_releases_ui",
+      "status": "PASS"
+    },
+    {
+      "case": "case_225_known_prune_button_skips_list_and_review",
+      "status": "PASS"
+    },
+    {
+      "case": "case_225_prune_ignores_selection_and_filter_but_freezes_scope",
+      "status": "PASS"
+    },
+    {
+      "case": "case_225_empty_list_no_known_ids_does_not_offer_accept",
+      "status": "PASS"
+    },
+    {
+      "case": "case_225_401_on_list_does_not_fallback_to_known_ids",
+      "status": "PASS"
+    },
+    {
+      "case": "case_225_account_changed_at_accept_blocks_delete",
+      "status": "PASS"
+    },
+    {
+      "case": "case_225_stop_waits_current_post_then_stops",
+      "status": "PASS"
+    },
+    {
+      "case": "case_225_cancel_while_enumerating_sends_no_post",
+      "status": "PASS"
+    },
+    {
+      "case": "case_225_post_error_stops_no_replay_in_next_prune",
+      "status": "PASS"
+    },
+    {
+      "case": "case_225_selected_delete_then_prune_accept_only",
+      "status": "PASS"
+    },
+    {
+      "case": "case_225_selected_blocks_volatile_message_id_prune_does_not_read_it",
+      "status": "PASS"
+    },
+    {
+      "case": "case_225_double_accept_cannot_repeat_post",
+      "status": "PASS"
+    },
+    {
+      "case": "case_225_api_plus_extra_known_scope_shown",
+      "status": "PASS"
+    },
+    {
+      "case": "case_230_selected_direct_stop_during_final_auth_sends_no_post",
+      "status": "PASS"
+    },
+    {
+      "case": "case_230_selected_backup_stop_during_final_auth_sends_no_post",
+      "status": "PASS"
+    },
+    {
+      "case": "case_96_stops_on_first_401",
+      "status": "PASS"
+    },
+    {
+      "case": "case_recheck_without_new_auth_makes_no_network_retry",
+      "status": "PASS"
+    },
+    {
+      "case": "case_read_retry_uses_new_cache_token",
+      "status": "PASS"
+    },
+    {
+      "case": "case_backup_before_delete_and_threshold",
+      "status": "PASS"
+    },
+    {
+      "case": "case_xhr_capture_restores_read_access",
+      "status": "PASS"
+    },
+    {
+      "case": "case_local_import_remains_readonly",
+      "status": "PASS"
+    },
+    {
+      "case": "case_dom_label_clean_and_api_title_preserved",
+      "status": "PASS"
+    },
+    {
+      "case": "case_stop_review_no_posts",
+      "status": "PASS"
+    },
+    {
+      "case": "case_business_error_is_not_success",
+      "status": "PASS"
+    },
+    {
+      "case": "case_222_empty_list_can_check_known_id_without_claiming_history_success",
+      "status": "PASS"
+    },
+    {
+      "case": "case_222_http200_auth_failure_is_not_empty_success",
+      "status": "PASS"
+    },
+    {
+      "case": "case_222_ambiguous_scope_blocks_prune",
+      "status": "PASS"
+    },
+    {
+      "case": "case_223_compare_profiles_preserves_choice_and_posts_nothing",
+      "status": "PASS"
+    },
+    {
+      "case": "case_223_known_selection_does_not_query_or_expand_later",
+      "status": "PASS"
+    },
+    {
+      "case": "case_223_known_export_never_calls_list_or_delete_and_links_work",
+      "status": "PASS"
+    },
+    {
+      "case": "case_223_selected_delete_with_empty_list_preserves_threshold_and_two_confirmations",
+      "status": "PASS"
+    },
+    {
+      "case": "case_223_comparison_auth_error_does_not_probe_around_denial",
+      "status": "PASS"
+    },
+    {
+      "case": "case_223_known_recovery_hidden_for_imported_archive",
+      "status": "PASS"
+    }
+  ]
+}
