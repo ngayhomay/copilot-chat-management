@@ -7,6 +7,7 @@
 - Reject corrupt/duplicate-ID library storage without overwriting it; deduplicate nested collections by original provenance.
 - Validate package/runtime/manifest identity and fingerprint build inputs/outputs before packaging.
 - Install Chromium before browser-dependent module tests; derive runner versions from package.json.
+- Pin verified Node 24 action revisions and uv 0.13.9; invalidate Python cache on inline dependency changes.
 - Reconcile current documentation and record migration scope, configuration values and upgrade steps.
 
 ## 3.1.1 - auto capture / simplified Notion, 2026-10-29

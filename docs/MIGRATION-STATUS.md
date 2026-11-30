@@ -12,7 +12,7 @@ Nguồn đang ở GitHub trước đợt này là M365 2.3.0 (`86e1068`); các b
 | Sản phẩm | ISC4 Chat Exporter; owner minh8356; GitHub ngayhomay |
 | Phiên bản hiện tại | 3.1.2 trong package.json, src/metadata.js, extension/manifest.json |
 | Artifact chính | MV3 extension; userscript chỉ tương thích workflow M365 |
-| Runtime | Node >=22.12, Bun >=1.3; CI Bun 1.4.3, Node 22, Ubuntu 24.04 |
+| Runtime | Node >=22.12, Bun >=1.3; CI Bun 1.4.3, Node 22, uv 0.13.9, Ubuntu 24.04 |
 | Trình duyệt | Manifest minimum Chrome 116; Playwright fixture pin 1.58.0 |
 | Dependency | KaTeX 0.19.1 qua bun.lock; renderer offline, không CDN |
 | Document / library schema | v1, khóa isc4.library.v1; không đổi schema khi nâng cấp |
@@ -66,3 +66,5 @@ Nguồn đang ở GitHub trước đợt này là M365 2.3.0 (`86e1068`); các b
 - Package có thể chứa build cũ: nay kiểm tra fingerprint và inventory.
 - CI cài browser quá muộn, runner gắn version cũ và tài liệu mâu thuẫn:
   sửa thứ tự dependency, lấy version từ package và đồng bộ tài liệu hiện tại.
+- Run GitHub đầu tiên qua toàn bộ nhưng báo action Node 20 và cache glob rỗng:
+  pin các action thay thế dùng Node 24 theo SHA và hash cache theo file Python.
