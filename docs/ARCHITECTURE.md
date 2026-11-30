@@ -1,110 +1,73 @@
-# Kiến trúc và nguyên tắc dữ liệu
+# Kiến trúc ISC4 Chat Exporter 3.1.2
 
-## Mục tiêu và phạm vi
-
-M365 Copilot Exporter là ứng dụng phía trình duyệt, phân phối bằng userscript.
-Nó đọc dữ liệu được tài khoản hiện tại cho phép, tạo archive cục bộ và cung cấp
-hai workflow xóa độc lập. Không có backend, cơ sở dữ liệu ứng dụng hay dịch vụ
-đồng bộ archive. Không có chức năng gửi tin nhắn chat hoặc khôi phục lịch sử server.
-
-## Các thành phần hiện có
-
-| Thành phần | Trách nhiệm | Không chịu trách nhiệm |
-|---|---|---|
-| `CopilotCore` | Quan sát fetch/XHR thành công, chọn credential đúng tài khoản, discovery, request API, phân trang, guard và log | Render giao diện hoặc quyết định xác nhận người dùng |
-| `ArchiveCore` | Chuẩn hóa record, giữ raw payload, tạo schema v1, integrity, import và chuyển đổi dữ liệu | DOM, network, browser storage |
-| `LegacyMarkdown` | Tạo bản Markdown dễ đọc từ nội dung chuẩn hóa và metadata | Làm bản sao lưu duy nhất hoặc sửa payload gốc |
-| `ReportCore` | Tạo HTML đọc lại, navigation, thống kê, log JSON/NDJSON và summary | Gọi API hay xóa hội thoại |
-| `DeleteCore` | State machine review, threshold, backup, hai xác nhận và kiểm tra nội dung | Tự tìm endpoint hay truy cập DOM/storage |
-| `QuickPruneCore` | State machine cho tập ID bất biến, một Accept, xóa tuần tự và kết quả | Đọc/đếm nội dung, fingerprint hoặc backup |
-| `ExportUI` | Shadow DOM, lựa chọn, tìm kiếm, preview, import/export, đóng ZIP và điều phối phiên chạy | Cấp quyền Microsoft ngoài phiên tài khoản hiện có |
-
-## Luồng đọc và sao lưu
-
-1. Core cài hook ở `document-start` để quan sát các GET hỗ trợ của trang.
-2. Identity được suy ra từ dữ liệu tài khoản trên trang. Credential từ request
-   thành công hoặc browser cache phải khớp identity, tenant, audience và thời hạn.
-3. GetChats thu thập summary theo profile đã chọn. Chỉ phân trang theo continuation
-   được chấp nhận; không đoán endpoint hoặc lấy mọi UUID làm ID hội thoại.
-4. Export đọc GetConversation tuần tự. Fallback về dữ liệu đã quan sát/cache phải
-   được đánh dấu nguồn; lỗi và mục chưa đọc không biến mất khỏi manifest.
-5. Archive giữ cả raw response và record chuẩn hóa. Renderer tạo các bản phái sinh.
-6. ZIP hoặc các tệp kết hợp được tạo trong bộ nhớ rồi tải qua trình duyệt.
-
-Các endpoint hiện dùng thuộc `https://substrate.office.com/m365Copilot`:
-`GetChats`, `GetConversation` và POST `DeleteConversation`. Đây là tích hợp theo
-giao thức quan sát được, không phải cam kết API công khai ổn định của Microsoft.
-
-## Hai state machine xóa
+ISC4 thuộc minh8356, GitHub ngayhomay. Bản chính là MV3 extension với workspace/sidepanel ở origin riêng. Userscript M365 là artifact tương thích. Không có backend chuyển đổi hay đồng bộ của ISC4; Notion và assets chỉ dùng request có chủ đích.
 
 ```text
-Delete selected:
-idle -> preparing -> review -> [awaiting-backup -> backing-up]
-     -> final-review -> confirmed -> executing -> completed
+DOM / ChatGPT current-conversation API / file import / Notion official reader
+                         |
+              Conversation Document v1
+                         |
+          Local library / selection / combine
+                         |
+ Markdown / HTML / print / DOCX / PNG / JSON / TXT / assets
 
-Prune all:
-idle -> preparing -> awaiting-accept -> confirmed -> executing -> completed
+M365 history tools -> workflow M365 riêng -> API Microsoft
 ```
 
-Các trạng thái blocked, stopped và cancelled biểu diễn lý do không được tiếp tục.
-Tập mục tiêu và snapshot trả cho UI được đóng băng; state machine không lấy
-lựa chọn UI mới giữa lúc đang thực thi.
+## Ranh giới module
 
-Selected-delete đọc nội dung trước review và ngay trước POST, so fingerprint,
-duyệt riêng trên 10 records, giữ hai xác nhận và tùy chọn stop/skip mục thay đổi.
-Prune chỉ chốt ID, số lượng và phạm vi, không dùng các bước đọc nội dung đó.
+| Module | Trách nhiệm |
+|---|---|
+| `src/document.js` | Parse schema, import, legacy mapping, chọn ID chính xác và gộp theo thứ tự |
+| `src/providers/registry.js` | 16 provider, host/path và capability khai báo rõ |
+| `src/providers/capture.js` | Thu thập DOM khi người dùng yêu cầu, trả document với coverage |
+| `src/export/markdown.js` | Markdown semantic, metadata/thinking tùy chọn, không layout HTML |
+| `src/export/html.js` | HTML an toàn và print styles cục bộ, không thực thi HTML tùy ý |
+| `src/export/files.js` | DOCX, PNG và asset ZIP, ghi giới hạn định dạng |
+| `src/notion.js` | Đọc Markdown/tạo page bằng API Notion chính thức, báo thiếu dữ liệu |
+| `extension/background.js` | RPC tin cậy, permissions, storage, capture injection, token Notion phiên và asset retrieval |
+| `extension/workspace.js` | Library, chọn message, thứ tự/gộp, import/export, preview, theme và Notion |
+| `src/main.js` và các core M365 | Workflow tương thích: API/auth/discovery, archive v1, review và xóa |
 
-Core ghi nhận lần thử trước khi gọi fetch xóa. Mỗi tài khoản/ID có tối đa một
-lần thử POST trong tab. Lỗi phản hồi, timeout và mất kết nối không kích hoạt
-retry xóa. Retry đọc là chính sách riêng, không áp dụng cho POST.
+Library dùng khóa `isc4.library.v1`, lưu thứ tự rõ và raw snapshot. Metadata thay đổi tạo snapshot mới; capturedAt riêng lẻ không tạo bản trùng. Snapshot v1 giữ ID khi nâng cấp, hash collision không ghi đè hoặc bỏ dữ liệu khác. Collection lồng nhau giữ origin gốc và khử trùng theo provider/document/message ID. Dữ liệu storage sai schema hoặc trùng ID bị chặn, không tự reset.
 
-## Ranh giới tin cậy
+Xóa bản cục bộ không gửi lệnh xóa provider. Export nhận đúng tập message được chọn, không âm thầm mở rộng. View chọn message bỏ raw toàn cuộc chat để không xuất ngược nội dung ngoài lựa chọn; raw snapshot gốc vẫn ở library.
 
-- Dữ liệu từ API, DOM, storage và file import đi qua bước nhận dạng/chuẩn hóa.
-- Response HTTP 200 có lỗi nghiệp vụ không được xem là thành công hay lịch sử rỗng.
-- Danh sách nhiều scope xung đột bị chặn thay vì gộp thành mục tiêu xóa.
-- Account guard được kiểm tra trước thao tác và sau các chờ async quan trọng.
-- UI dùng text nodes cho dữ liệu người dùng. Report HTML escape nội dung và
-  hạn chế giao thức link; ảnh trở thành link thay vì được tải ngầm.
-- Report tĩnh có CSP chặn script, kết nối, ảnh, object và form. Click link ngoài
-  vẫn là hành động người đọc chủ động thực hiện.
-- Log dùng whitelist metadata. Raw archive giữ payload nguyên vẹn nên là dữ liệu
-  riêng, không được coi là đã lọc chỉ vì log có lọc.
+## Document và import
 
-## Schema và độ đầy đủ
+Document có `format: isc4-chat-document`, `schemaVersion: 1`, provider, ID, URL nguồn, title, capturedAt, coverage và messages. Role gồm user, assistant, system, tool, unknown. Block gồm Markdown, thinking, code, math, image, attachment và sources. Raw là bằng chứng tùy chọn, không phải nơi lưu credentials.
 
-Archive chính có `format: m365-copilot-backup`, schema `version: 1`, records,
-failures, provenance, phạm vi yêu cầu và completeness. Import kiểm tra checksum
-khi có khả năng tính hash. Checksum không chứng minh tính xác thực của tác giả.
+Parser kiểm tra dữ liệu ở ranh giới. Asset/source URL chỉ nhận HTTP(S) hợp lệ, không nhúng username/password. Lựa chọn dùng ID chính xác. Gộp giữ provenance nguồn, thứ tự và snapshot, không suy luận message bằng độ giống văn bản.
 
-`coverage: complete` chỉ mô tả kết thúc phân trang API theo dấu hiệu giao thức,
-không chứng minh đã lấy toàn bộ lịch sử, message hoặc dữ liệu retention tenant.
-`known-ids-only` và `api-and-known` luôn thể hiện độ đầy đủ chưa biết.
+Import nhận document/library ISC4 JSON, mảng document, M365 archive v1 và ChatGPT mapping qua legacy reader. Markdown/TXT tạo document văn bản, không tái tạo cấu trúc hội thoại đã mất. HTML export được parse inert thành nội dung readable; không server restore.
 
-## Giới hạn tài nguyên
+## Coverage không phải full history
 
-- Tối đa 10.000 ID cho một tập thu thập/xóa; tối đa 50 trang GetChats.
-- Request khởi đầu GetChats không vượt 500 mục; continuation quyết định trang sau.
-- Khoảng cách mặc định giữa các mục là 600 ms; timeout request mặc định 25 giây.
-- File import giới hạn 100 MiB, đồng thời parser giới hạn số ký tự.
-- ZIP tự chứa dùng STORE không nén, CRC32, không ZIP64; dữ liệu được tạo trong RAM.
-- File lớn, nhiều record hoặc report dài có thể tốn đáng kể bộ nhớ trình duyệt.
+Registry gồm ChatGPT, Claude, Gemini, DeepSeek, Grok, Microsoft Copilot, Microsoft 365 Copilot, GitHub Copilot, Perplexity, Yuanbao, NotebookLM, Kimi, Qwen, Doubao, Google AI Studio và Google Search AI. Không khai báo hỗ trợ Poe/Tongyi.
 
-## Module nguồn 2.3.0
+16 adapter DOM độc lập khai báo `visible-only`, `history: unknown`, không listHistory/delete/liveVerified. **Visible snapshot only** chỉ chạy collector DOM isolated, bỏ qua snapshot API. Capture kiểm tra URL trước/sau và không lưu khi tab đã đổi hội thoại.
 
-Quyết định [tái cấu trúc](REDESIGN.md) đã được triển khai. Mỗi thành phần trong
-bảng tương ứng với module ES trong `src/`:
-`copilot-core.js`, `archive-core.js`, `readable-markdown.js`, `report-core.js`,
-`delete-core.js`, `quick-prune-core.js` và `export-ui.js`.
-`metadata.js` giữ metadata; `main.js` nối các thành phần và khởi tạo trình duyệt.
-`data.js` dùng chung tiện ích ID/snapshot, còn `selection.js` xử lý lựa chọn thuần.
+Ở chế độ mặc định, ChatGPT có loader API GET cho hội thoại `/c/` hiện tại: chỉ render active branch `current_node`, giữ nhánh khác trong raw, không scan lịch sử account. Provider khác có thể dùng response JSON quan sát thụ động khi khớp chính xác route; scope là `api-response`, không mặc nhiên đầy đủ. Thinking chỉ giữ khi nguồn trả về hoặc render. Nguồn khảo sát 4.5.1 có API loader sâu hơn; không cam kết parity. Tài liệu khảo sát là lịch sử, không phải đặc tả tính năng đã ship.
 
-`DeleteCore` chỉ nhận selected direct/backup. Mọi prune thuộc `QuickPruneCore`.
-Module nhỏ giúp sửa đúng phần chịu trách nhiệm, import trực tiếp khi kiểm thử và
-không phải cắt mã sinh theo vị trí. Không thêm framework hay lớp trừu tượng cho
-nhu cầu chưa có. Chuẩn hóa biến thể đầu vào đã hiểu tại ranh giới không có nghĩa
-là chấp nhận scope mơ hồ, tài khoản khác hoặc kết quả xóa không chắc chắn.
+## Renderer và mạng
 
-`scripts/build.js` dùng `Bun.build` trên source graph hiện tại, tạo một userscript
-và bản TXT giống hệt nhau. `source/` chỉ là lịch sử, không phải đầu vào build.
-`scripts/package-release.py` đóng gói vào `dist/`, không thay cho kiểm thử.
+- Markdown giữ nội dung semantic; HTML không tải ảnh/font từ xa hay chạy script. Ảnh thành link; toán được typeset offline thành MathML bằng KaTeX, code phổ biến có token highlighting.
+- Print / Save as PDF dùng hộp in cục bộ, không có tự động tạo/download PDF.
+- DOCX là OOXML chỉnh sửa được: ảnh dạng link, toán TeX, Markdown lồng phức tạp làm phẳng và có manifest giới hạn.
+- PNG vẽ chữ/code/dòng bảng qua canvas, không nhúng media. Nội dung quá giới hạn bị từ chối thay vì cắt lặng lẽ.
+- Asset ZIP nhận fetch có kiểm soát từ background sau hành động người dùng/quyền host. Manifest giữ saved, unfetched, failed và lỗi. Attachments và reference-style images vẫn là link.
+- Notion dùng API chính thức với token phiên trong trusted extension storage, không page AI, raw/export hay log. Đọc page, preview và tạo page là thao tác chủ động. Không cookie clipper, sync nền hay retry ghi tự động. Kết quả thiếu/truncated được gắn cảnh báo.
+
+## Workflow M365 giữ riêng
+
+`CopilotCore` quản lý xác thực, discovery và giao thức Microsoft; `ArchiveCore` giữ schema v1/raw/integrity. `DeleteCore` quản lý selected direct/backup với review trên 10 records, kiểm tra thay đổi và hai xác nhận. `QuickPruneCore` chốt tập ID, một Accept, không đọc nội dung hay backup. `ExportUI` điều phối giao diện riêng.
+
+Prune bỏ qua bộ lọc/lựa chọn, known IDs không chứng minh toàn bộ tài khoản. Hai luồng giữ account guard, gửi tuần tự, Stop after current và không tự replay POST lỗi/không rõ. API accepted không chứng minh độc lập dữ liệu biến mất khỏi mọi hệ thống Microsoft. Import cục bộ không hoàn tác xóa. Không mở rộng xóa sang các provider khác.
+
+## Build, provenance và bằng chứng
+
+`scripts/build.js` đối chiếu package/runtime/manifest rồi build thành `dist/isc4-extension`, root `ISC4-Chat-Exporter-3.1.2.user.js` và `.txt` giống hệt. `build-info.json` giữ SHA-256 đầu vào/đầu ra, không timestamp. `scripts/package-release.py` từ chối source/bundle thay đổi sau build, file thêm/thiếu và fingerprint sai trước khi đóng ZIP; kiểm tra identity/version, từng entry và checksum. Không chạy test hay publish.
+
+`source/` giữ userscript lịch sử, không phải đầu vào build. `4.5.1_0/` bị ignore; ISC4 không ship code/services/assets SaveAI. LICENSE/notices giữ attribution pháp lý của mã tái sử dụng, không phải branding UI.
+
+Xem [báo cáo hiện tại](../TEST-REPORT.md) và [trạng thái migration](MIGRATION-STATUS.md). Fixture chứng minh hợp đồng parser, không xác nhận website/API/tenant thật. Không dùng số đếm lịch sử làm kết quả của bản mới.

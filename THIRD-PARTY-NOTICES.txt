@@ -1,6 +1,15 @@
-M365 Copilot Exporter - third-party notices
+ISC4 Chat Exporter - third-party notices
 
-This community build adapts the supplied M365 Copilot Exporter 2.0.3 and
+New ISC4 product code and presentation: Copyright (c) 2026 minh8356.
+GitHub maintainer: ngayhomay.
+The supplied SaveAI/AI Exporter 4.5.1 distribution is a local reference only;
+its proprietary bundles, service endpoints, branding and assets are not shipped.
+
+KaTeX 0.19.1 (https://github.com/KaTeX/KaTeX), MIT License.
+Copyright (c) 2013-2020 Khan Academy and other contributors.
+The full permission/warranty notice is included in licenses/KaTeX-LICENSE.txt.
+
+The M365 compatibility and archival modules adapt the supplied M365 Copilot Exporter 2.0.3 and
 M365 Copilot Chat Conversation Exporter 1.0.42, as recorded in the embedded
 userscript license. New adaptation code is distributed under the same MIT terms.
 

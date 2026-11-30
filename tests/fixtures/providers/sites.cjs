@@ -1,0 +1,21 @@
+// Synthetic semantic fixtures, not snapshots or claims of current live markup.
+module.exports = [
+  ['chatgpt', 'https://chatgpt.com/c/fixture', '<div data-message-author-role="user">', '<div data-message-author-role="assistant">', '</div>'],
+  ['claude', 'https://claude.ai/chat/fixture', '<div data-testid="user-message">', '<div class="font-claude-response">', '</div>'],
+  ['gemini', 'https://gemini.google.com/app/fixture', '<user-query>', '<model-response>', null],
+  ['deepseek', 'https://chat.deepseek.com/a/chat/s/fixture', '<div class="fbb737a4">', '<div class="ds-markdown">', '</div>'],
+  ['grok', 'https://grok.com/c/fixture', '<div data-message-role="user">', '<div data-message-role="assistant">', '</div>'],
+  ['consumer-copilot', 'https://copilot.microsoft.com/chats/fixture', '<div data-content="user-message">', '<div data-content="ai-message">', '</div>'],
+  ['m365', 'https://m365.cloud.microsoft/chat/fixture', '<div class="fui-ChatMyMessage">', '<div class="fui-ChatMessage">', '</div>'],
+  ['github-copilot', 'https://github.com/copilot/c/fixture', '<div class="copilot-chat-user-message">', '<div class="copilot-chat-assistant-message">', '</div>'],
+  ['perplexity', 'https://www.perplexity.ai/search/fixture', '<div data-testid="query">', '<div class="prose">', '</div>'],
+  ['yuanbao', 'https://yuanbao.tencent.com/chat/fixture', '<div class="hyc-content-text">', '<div class="hyc-common-markdown">', '</div>'],
+  ['notebooklm', 'https://notebooklm.google.com/notebook/fixture', '<div data-message-role="user">', '<div data-message-role="assistant">', '</div>'],
+  ['kimi', 'https://www.kimi.com/chat/fixture', '<section class="chat-content-item user"><div class="segment-content">', '<section class="chat-content-item assistant"><div class="segment-content">', '</div></section>'],
+  ['qwen', 'https://chat.qwen.ai/c/fixture', '<div class="user-message-content">', '<div class="assistant-message-content">', '</div>'],
+  ['doubao', 'https://www.doubao.com/chat/fixture', '<div data-testid="send_message">', '<div data-testid="receive_message">', '</div>'],
+  ['google-ai-studio', 'https://aistudio.google.com/prompts/fixture', '<ms-chat-turn data-turn-role="User">', '<ms-chat-turn data-turn-role="Model">', '</ms-chat-turn>'],
+  ['google-search-ai', 'https://www.google.com/search?udm=50&q=fixture', '<div data-testid="aim-user-query">', '<div data-testid="aim-response">', '</div>'],
+].map(([id, url, user, assistant, close]) => ({ id, url,
+  html: `<style>.fixture-hidden{display:none}</style><title>Fixture conversation</title>${user}Question${close || '</user-query>'}${assistant}<p>Answer <strong>bold</strong></p><pre><code class="language-js">const fence = "\u0060\u0060\u0060";\n\n\nnext();</code></pre><table><tr><th>A</th><th>B</th></tr><tr><td>x|y</td><td>z</td></tr></table><span class="katex"><annotation encoding="application/x-tex">x^2</annotation></span><div data-thinking>Available thought</div><a data-citation href="https://example.org/source">Citation</a><a data-attachment download="file.pdf" type="application/pdf" href="/file.pdf">File</a><img src="https://example.org/image.png" alt="Image"><button>CONTROL_SECRET</button><div class="fixture-hidden">HIDDEN_SECRET</div><script type="application/json">SCRIPT_SECRET</script><div data-isc4>EXPORTER_SECRET</div>${close || '</model-response>'}`,
+}));

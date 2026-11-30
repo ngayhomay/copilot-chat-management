@@ -1,5 +1,55 @@
 # Changelog
 
+## 3.1.2 - migration audit, 2026-11-30
+
+- Enforce visible-only DOM capture and reject navigation/ChatGPT identity mismatches.
+- Preserve metadata-only recaptures, existing v1 snapshot IDs and different hash collisions.
+- Reject corrupt/duplicate-ID library storage without overwriting it; deduplicate nested collections by original provenance.
+- Validate package/runtime/manifest identity and fingerprint build inputs/outputs before packaging.
+- Install Chromium before browser-dependent module tests; derive runner versions from package.json.
+- Reconcile current documentation and record migration scope, configuration values and upgrade steps.
+
+## 3.1.1 - auto capture / simplified Notion, 2026-10-29
+
+- Main Capture auto-loads current ChatGPT chat,explicit visible-only secondary mode.
+- Parser preserves tool/thinking/image references and marks unsupported blocks instead of rejecting the whole chat.
+- Notion Connect & check includes destination verification;compact main flow,optional advanced tools.
+- Clear valid-token/blocked-destination states,timeouts,no write replay.
+
+## 3.1.0 - local full conversation / Notion workflow, 2026-10-29
+
+- ChatGPT current conversation active API loader, explicit branch/raw coverage.
+- Diagnose iframe/open-shadow structural counts, no content export.
+- Notion persistent destination lock and verified connection/preflight before preview.
+- Explicit manual token renew portal; web session/API/MCP remain separate credentials.
+
+## 3.0.2 - bản sửa ChatGPT cục bộ, 2026-10-28
+
+- Nhận dạng ChatGPT data-turn/content-unit bên trong main; giữ role và stable ID.
+- Thêm Diagnose capture để tải structural counts an toàn, không cần Console.
+- Regression hai cấu trúc ChatGPT từng bị bỏ sót;20 MV3 checks qua. Chưa live-verified.
+
+## 3.0.1 - bản sửa cục bộ,2026-10-28
+
+- Giữ nguyên lỗi collector qua executeScript, không hiện schema error khi không có result.
+- Chuyển DOM capture sang isolated world; regression CSP/loading/page helpers.
+- Browser-session Notion workspace/destination scan và search, phân biệt token API/MCP.
+- Tài liệu kết nối: `docs/NOTION-CONNECTIONS.md`; không ghi dữ liệu Notion trong setup.
+
+## 3.0.0 - chuẩn bị cục bộ, 2026-10-26
+
+- Chốt ISC4 Chat Exporter, chủ sản phẩm minh8356, GitHub ngayhomay. Chưa xác nhận publish GitHub/store.
+- Chuyển bản chính sang MV3 extension với workspace/sidepanel, library cục bộ, lựa chọn message, thứ tự và gộp snapshot có provenance.
+- Thêm 16 adapter DOM viết độc lập, chỉ visible-only và history unknown. Chưa live-verified, không cam kết tương đương API/full-history với nguồn khảo sát 4.5.1; không khai báo hỗ trợ Poe/Tongyi.
+- Tách semantic Markdown khỏi safe HTML; thêm local Print / Save as PDF, DOCX chỉnh sửa được, PNG snapshot chữ và assets ZIP có manifest lỗi. PDF không tự download; DOCX ảnh-link/toán-TeX/nested flattening; PNG không nhúng media.
+- Thêm Notion API chính thức với token phiên trong trusted extension storage, thao tác read/preview/create chủ động và cảnh báo thiếu dữ liệu. Không cookie clipper, sync nền hoặc tự retry ghi.
+- Import ISC4 document/library JSON, M365 archive v1, ChatGPT mapping và Markdown/TXT; chưa HTML import. Xóa library chỉ cục bộ, import không phục hồi server.
+- Giữ M365 history tools riêng: prune một Accept không đọc nội dung/backup, selected-delete review và hai xác nhận; không xóa ở provider khác. Tắt userscript cũ trước khi mở workflow trong extension.
+- Build `dist/isc4-extension` và root `ISC4-Chat-Exporter-3.0.0.user.js`/`.txt` tương thích M365. Package tạo extension/full ZIP trong `dist/`, không chạy test hay publish. Bản 2.3 được lưu dưới `source/`.
+- Không ship code/services/assets SaveAI. Thư mục khảo sát `4.5.1_0/` bị ignore; giữ LICENSE/notices pháp lý.
+
+Kết quả kiểm thử 3.0.0 chờ báo cáo chạy thực tế. Số đếm lịch sử bên dưới không xác nhận bản mới. Xem [ghi chú 3.0.0](docs/ISC4-RELEASE-3.0.0.md).
+
 ## 2.3.0 - 2026-10-26
 
 - Chuyển sang module ES trong `src/`, build trực tiếp bằng Bun qua `scripts/build.js` thay vì vá bản lịch sử.

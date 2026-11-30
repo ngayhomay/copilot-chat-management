@@ -1,85 +1,51 @@
-# M365 Copilot Exporter
+# ISC4 Chat Exporter 3.1.2
 
-[Tiếng Việt](../README.md) | [Architecture](ARCHITECTURE.md) | [Usage](USAGE.md)
+[Tiếng Việt](../README.md) | [Usage](USAGE.md) | [Architecture](ARCHITECTURE.md)
 
-A community-maintained Tampermonkey userscript for backing up, reviewing,
-importing locally and managing Microsoft 365 Copilot conversations. It runs in
-the browser using the current account's session; it has no application backend
-and requires no separate API key. It is not an official Microsoft product.
+Owned by **minh8356**, GitHub **[ngayhomay](https://github.com/ngayhomay/copilot-chat-management)**. ISC4 is a local-first conversation library and exporter. The primary artifact is an MV3 extension, not a userscript. It isn't an official product of any AI provider.
 
-## Why use it?
+## Install and upgrade
 
-- Preserve raw API responses and normalized records in a versioned JSON archive.
-- Read linked HTML review pages and full/readable Markdown exports.
-- Export raw JSON or derivative ChatGPT-compatible mappings for other tools.
-- Import archives to read, search and export again locally.
-- Review selected conversations before optional backup and deletion.
-- Prune a frozen set of conversation IDs with one explicit Accept.
-- Diagnose empty lists, account authentication and supported request profiles.
+1. Use Chrome 116+ or a compatible Chromium browser. Run `bun run build` from the current source.
+2. Open `chrome://extensions` or `edge://extensions`, enable **Developer mode**, choose **Load unpacked**, and select `dist/isc4-extension`.
+3. Open ISC4 from the extension action, then use the sidepanel or **Full workspace**.
+4. Open a supported conversation, choose its tab, and click **Capture current tab**.
 
-## Install
+If using a locally packaged `ISC4-Chat-Exporter-3.1.2-extension.zip`, extract it first and select the directory containing `manifest.json`. These instructions don't claim that 3.1.2 has been published to GitHub or an extension store.
 
-Download the `.user.js` asset from [Releases](https://github.com/ngayhomay/copilot-chat-management/releases).
-In Tampermonkey Dashboard, open the exporter Editor, replace all its contents,
-save, enable only one exporter and reload Copilot. The TXT asset is byte-identical
-and can be pasted into the same editor. Editing a local file alone does not
-update the installed script. Upstream auto-update URLs are deliberately omitted.
+Back up the library before upgrading. Rebuild, click **Reload** on the installed unpacked extension, then refresh conversation tabs. Don't remove the extension/storage before preserving needed data. **Disable older exporter userscripts before opening M365 history tools in the extension**, to avoid duplicate interfaces and hooks.
 
-Supported metadata targets include `m365.cloud.microsoft`,
-`copilot.cloud.microsoft` and supported chat paths on `microsoft365.com`.
-Actual availability depends on your account, tenant policy and Microsoft's APIs.
+The root `ISC4-Chat-Exporter-3.1.2.user.js` and byte-identical `.txt` are M365 compatibility artifacts only. To use that standalone workflow, replace all code in the Tampermonkey editor, save, and enable only one script. Editing a disk file doesn't update the installed copy. Version 2.3 is historical under `source/`.
 
-## Deletion behavior
+## Capture scope
 
-**Prune all → Accept starts deletion without a backup.** The confirmation shows
-the exact frozen ID count and scope. Prune does not fetch conversation contents,
-count records, request per-conversation approvals, compare content fingerprints,
-ask for a typed phrase or display a second confirmation.
+There are 16 independently authored DOM adapters: ChatGPT, Claude, Gemini, DeepSeek, Grok, Microsoft Copilot, Microsoft 365 Copilot, GitHub Copilot, Perplexity, Yuanbao, NotebookLM, Kimi, Qwen, Doubao, Google AI Studio, and Google Search AI. Supported host/path combinations come from `src/providers/registry.js`. Poe and Tongyi aren't supported registry entries.
 
-Prune ignores selection and search filters. When a valid empty GetChats result
-leaves only page/cache IDs, the same dialog says **known IDs only**. That is not
-proof of complete account history. IDs discovered later are not silently added.
+DOM adapters capture rendered content: `messages: visible-only`, `history: unknown`. A bounded passive observer can retain recognized read-response JSON and use it only when its route matches the current conversation, labelled `api-response`. It never reads request tokens or automatically paginates/replays history. Live provider stability hasn't been verified; ISC4 doesn't claim full-history parity with the surveyed source.
 
-**Delete selected** keeps fresh reads, approval above ten message records,
-content-change checks and two confirmations. Backup mode requires a completed
-backup preparation and acknowledgement that the downloaded file was saved.
+## Library and formats
 
-Both flows enforce account/auth checks and sequential writes. Stop after current
-allows the pending request to finish, then sends no next request. Failed or
-uncertain writes stop the batch and are never automatically replayed. API
-acceptance is not independently verified deletion from every Microsoft view.
+- Select messages by ID, reorder local snapshots and combine conversations. **Remove local copy** affects the library only, never the provider's history.
+- Import ISC4 document/library JSON, M365 schema-v1 archives, supported ChatGPT mappings, and Markdown/TXT. Plain-text imports aren't lossless conversation recovery. HTML exports are parsed inertly into readable content; scripts and controls are discarded. Imports never restore server history.
+- Semantic Markdown has no chat-layout HTML/CSS. Safe HTML doesn't execute arbitrary scripts or HTML; remote images become reference links and math is typeset offline as MathML using KaTeX.
+- **Print / Save as PDF** uses the local browser print dialog. It isn't an automatic PDF download.
+- Editable DOCX keeps images as links and math as TeX; complex nested Markdown is flattened. PNG is a canvas text snapshot, not an embedded-media capture or typeset-math image.
+- Asset ZIP performs explicit, permission-gated retrieval. Its manifest records saved, unfetched and failed assets. Attachments and reference-style images can remain links.
+- Notion uses the official API. A session token stays in trusted extension storage, not AI pages or exports. Reading, previewing and confirming page creation are user actions. There's no cookie clipper, autonomous sync or automatic write retry. Incomplete page reads are flagged.
 
-## Architecture and boundaries
+## Separate M365 history workflow
 
-`CopilotCore` owns protocol/auth/discovery. `ArchiveCore` owns lossless records,
-schema, checksums and imports. `LegacyMarkdown` and `ReportCore` produce derivative
-views. `DeleteCore` and `QuickPruneCore` are separate state machines using injected
-capabilities. `ExportUI` coordinates browser interactions and ZIP/downloads.
+**M365 history tools** opens the existing management workflow. **Prune all** uses one **Accept**, reads no conversation content and makes no backup. **Delete selected** keeps review, content-change checks, two confirmations and optional backup. Known-ID scope doesn't establish complete history. No other provider has deletion support. Local import doesn't undo server deletion.
 
-The accepted 2.3.0 redesign is implemented. ES modules in `src/`
-replace string patches against historical releases. Shared ID/snapshot helpers
-live in `data.js`; pure selection lives in `selection.js`. `DeleteCore` handles
-selected direct/backup only; every prune path belongs to `QuickPruneCore`.
-Small modules make changes and direct-source tests easier without adding a framework.
-Normalize supported input variants at boundaries, but reject ambiguous destructive
-targets and never replay uncertain writes. See [the architecture decision](REDESIGN.md).
+## Build, package and evidence
 
-Build with Bun >=1.3 and `bun run build`; run logic tests with Node >=22.12 using
-`node --test tests/*.test.cjs`. Use `uv run tests/browser_225.py` for synthetic
-browser checks and `uv run scripts/package-release.py` for packaging.
-Outputs are `M365-Copilot-Exporter-2.3.0.user.js`, its byte-identical
-`Copilot-2.3.0.txt`, and a ZIP under `dist/`. Historical `source/` files aren't
-current build inputs. Packaging neither runs tests nor publishes a release.
-The 2.3.0 suite passed 170 logic tests and 35 synthetic Chromium scenarios;
-see TEST-REPORT.md for exact verification scope and limitations.
+```sh
+bun run build
+uv run scripts/package-release.py
+```
 
-The authoritative archive is `backup.json`; attachments are references only.
-Archives are unencrypted and may contain private content. Sanitized logs can
-still contain conversation IDs. Local restore does not recreate server history
-or undo deletion. A standalone offline viewer is not included in this package.
+Build outputs `dist/isc4-extension` plus the root JS/TXT compatibility pair. Packaging creates `dist/ISC4-Chat-Exporter-3.1.2-extension.zip`, `dist/ISC4-Chat-Exporter-3.1.2-full.zip`, JS/TXT copies and `dist/SHA256SUMS.txt`. It neither runs tests nor publishes anything. See [contributor instructions](../CONTRIBUTING.md) and [3.1.2 notes](ISC4-RELEASE-3.1.2.md).
 
-All stored browser evidence uses synthetic accounts and mocked requests.
-No real tenant deletion has been validated. See [TEST-REPORT.md](../TEST-REPORT.md)
-for actual commands and results, [CONTRIBUTING.md](../CONTRIBUTING.md) for local
-development, and [MIT license](../LICENSE) / [notices](../THIRD-PARTY-NOTICES.txt)
-for preserved upstream attribution.
+Version 3.1.2 passed 262 module tests, 5 release-integrity tests, 27 real unpacked-MV3/export fixture checks and 35 M365 compatibility scenarios locally. Synthetic fixtures don't prove live capture, tenant API behavior or deletion. Read [TEST-REPORT.md](../TEST-REPORT.md) and the [migration audit](MIGRATION-STATUS.md) for scope and evidence.
+
+Archives and local storage aren't encrypted and may include private raw content. Keep backups private. Notion and explicit asset downloads make network requests. ISC4 ships no SaveAI code, services or assets; ignored `4.5.1_0/` isn't a build input. The [MIT license](../LICENSE) and [third-party notices](../THIRD-PARTY-NOTICES.txt) preserve legal attribution for reused code.

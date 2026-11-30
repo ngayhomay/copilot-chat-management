@@ -1,6 +1,7 @@
 import { EXPORTER_VERSION } from "./metadata.js";
 import { ArchiveCore } from "./archive-core.js";
-import { LegacyMarkdown } from "./readable-markdown.js";
+import { documentFromLegacy } from "./document.js";
+import { toMarkdown } from "./export/markdown.js";
 import { ReportCore } from "./report-core.js";
 import { DeleteCore, remainingReviewRows } from "./delete-core.js";
 import { QuickPruneCore } from "./quick-prune-core.js";
@@ -340,20 +341,7 @@ export function installExportUI(core) {
     status("Found " + allRows().length + " known IDs. Captured and visible IDs may represent only part of your history.");
   }
   function richMarkdown(record) {
-    try {
-      // The legacy renderer expects author 'bot'. Its readable view can filter noise;
-      // ArchiveCore's all-record Markdown and raw JSON remain separate export options.
-      const conversation = {
-        ...record.conversation,
-        messages: record.conversation.messages.map(message => ({
-          ...message,
-          author: message.author === "assistant" ? "bot" : message.author
-        }))
-      };
-      return LegacyMarkdown.toMarkdown(conversation);
-    } catch (error) {
-      return "<!-- Rich rendering failed; all-record Markdown follows. -->\n\n" + ArchiveCore.toMarkdown(record);
-    }
+    return toMarkdown(documentFromLegacy(record), {includeThinking: true, includeMetadata: true});
   }
   async function resolveRecord(row, refresh) {
     if (row.record) return {record: row.record, fallback: false};
@@ -500,7 +488,7 @@ export function installExportUI(core) {
       const reportFiles = ReportCore.createFiles({backup, entries, logs: core.getLogSnapshot(), run});
       files.push(...reportFiles.files);
       files.push({name: "README.txt", content:
-        "M365 Copilot Exporter " + EXPORTER_VERSION + "\n\n" +
+        "ISC4 Chat Exporter " + EXPORTER_VERSION + "\n\n" +
         "Extract the complete ZIP, then open report.html. The review links to readable HTML, both Markdown views, raw JSON and logs.\n" +
         "backup.json is the authoritative archive. It includes raw API payloads, export failures and completeness metadata.\n" +
         "Open backup.json using Import / restore locally in the exporter to read, search and re-export the archive. A standalone viewer is not included in this package.\n" +
@@ -1082,12 +1070,12 @@ export function installExportUI(core) {
       ".delete-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:12px 0;padding:12px;border:1px solid #ead6d2;border-radius:8px;background:#fff9f7}.delete-actions .muted{flex-basis:100%}.delete-backdrop{position:fixed;inset:0;background:#17253d99;z-index:2147483647;display:flex;justify-content:center;align-items:center;padding:16px}.delete-panel{width:min(1120px,100%);max-height:95vh;overflow:auto;background:white;border-radius:12px;padding:22px;box-shadow:0 18px 70px #09152c66}.delete-panel h2{margin:0;font-size:21px}.delete-panel h3{margin:0 0 8px}.delete-warning{background:#fff1ee;border-left:4px solid #b6392e;padding:10px 12px;color:#79251e}.delete-table-wrap{max-height:35vh;overflow:auto;border:1px solid #e3d5d2;border-radius:8px;margin:12px 0}.delete-panel td:first-child{min-width:180px;max-width:380px;overflow-wrap:anywhere}.review-approval{display:flex;margin-top:8px;font-size:12px;max-width:280px}.delete-final{padding:16px;background:#fff7f3;border:1px solid #e8c5bc;border-radius:8px;margin-top:14px}.delete-final label{display:flex;align-items:flex-start;margin:12px 0}.delete-final .field{margin-right:10px;min-width:220px}.delete-preview{margin:12px 0}.delete-preview pre{max-height:28vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:#f3f6fa;padding:12px;font:12px/1.6 ui-monospace,Consolas,monospace}.delete-cell{white-space:nowrap}",
       "@media(max-width:700px){.backdrop{padding:5px}.panel{padding:12px;max-height:98vh}.table-wrap .source-cell,.table-wrap .date-cell,.table-wrap th:nth-child(3),.table-wrap th:nth-child(4){display:none}.header h1{font-size:18px}.table-wrap{max-height:42vh}.delete-table-wrap table,.delete-table-wrap tbody{display:block}.delete-table-wrap thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.delete-table-wrap tr{display:grid;grid-template-columns:minmax(0,1fr) auto}.delete-table-wrap td{min-width:0;overflow-wrap:anywhere}.delete-table-wrap td:nth-child(3),.delete-table-wrap td:nth-child(4){grid-column:1/-1}.delete-table-wrap td:nth-child(2)::before{content:'Records: ';font-weight:600}.delete-table-wrap td:nth-child(4)::before{content:'Result: ';font-weight:600}.delete-table-wrap label{white-space:normal}.delete-panel button{min-height:44px}}"
     ].join("\n");
-    const opener = button("open-exporter", "Copilot Backup", () => open(), "float primary");
+    const opener = button("open-exporter", "ISC4 · M365 tools", () => open(), "float primary");
     panel = el("div", {class: "backdrop", hidden: true});
-    const box = el("section", {class: "panel", role: "dialog", "aria-modal": "true", "aria-label": "M365 Copilot Backup"});
+    const box = el("section", {class: "panel", role: "dialog", "aria-modal": "true", "aria-label": "ISC4 M365 history tools"});
     const header = el("div", {class: "header"});
-    const title = el("div"); title.append(el("h1", {}, "M365 Copilot Backup"),
-      el("span", {class: "version"}, "v" + EXPORTER_VERSION + " · Custom merge of 2.0.3 + 1.0.42"));
+    const title = el("div"); title.append(el("h1", {}, "ISC4 Chat Exporter"),
+      el("span", {class: "version"}, "v" + EXPORTER_VERSION + " · M365 history tools · minh8356"));
     header.append(title, button("close-exporter", "Close", () => {
       if (deleteArea && !deleteArea.hidden) { closeDeleteReview(); return; }
       panel.hidden = true;
@@ -1189,7 +1177,7 @@ export function installExportUI(core) {
       el("p", {class: "muted"}, "Review ZIP includes report.html, readable HTML pages, API logs, record statistics, backup.json, raw JSON and both Markdown views. Extract the whole ZIP before opening report.html. Attachments are references only."),
       deleteActions,
       importRow, progressRow, previewArea,
-      el("div", {class: "footer"}, "Based on ganyuke's M365 Copilot Exporter and Tim Moss's Conversation Exporter (MIT). Export is read-only. Selected deletion uses review and two confirmations; prune uses one Accept without content review or backup. No chat messages are sent."));
+      el("div", {class: "footer"}, "ISC4 Chat Exporter · minh8356. Export is read-only. Selected deletion uses review and two confirmations; prune uses one Accept without content review or backup. Third-party notices are included in the distribution."));
     panel.append(box);
     (document.body || document.documentElement).append(root);
     shadow.getElementById("retry-failed").hidden = true;

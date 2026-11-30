@@ -1,0 +1,31 @@
+{
+  "network": "synthetic provider; no tenant or Notion writes",
+  "results": [
+    "real MV3 capture -> trusted background -> library -> workspace",
+    "message selection -> semantic Markdown download",
+    "docx valid download artifact",
+    "png valid download artifact",
+    "json valid download artifact",
+    "assets valid download artifact",
+    "safe preview -> actual Chromium PDF bytes",
+    "desktop/mobile light/dark captures without page overflow",
+    "library persists across workspace reload",
+    "ordered local collection merge retains source document",
+    "Notion send requires destination/content preview; no real write made",
+    "Notion validates token before preview and retains destination lock across workspace reload",
+    "valid token with inaccessible page reports access error before preview; explicit confirmed send creates once when access is restored (network fixture)",
+    "Notion/local HTML file imports inert readable content without script execution",
+    "passively observed same-conversation API snapshot is normalized without token capture",
+    "full ChatGPT load works from shell with zero DOM message selectors using session-backed current-conversation API",
+    "automatic full capture never falls back silently to a partial DOM snapshot on sign-in failure",
+    "changed recapture opens actual new snapshot identity while retaining the original",
+    "uncertain synthetic Notion create warns visibly and is never replayed automatically",
+    "empty or loading provider page reports collector cause instead of a document schema error",
+    "isolated collector remains usable when page JavaScript replaces common helpers",
+    "ChatGPT data-turn structure captures through built isolated collector",
+    "diagnostics distinguishes top document, same-origin iframe and open shadow roots without reading chat text",
+    "diagnostics download contains structural counts without private text or conversation URL",
+    "session destination picker displays sanitized RPC metadata without API-token entry (synthetic scan response)",
+    "disconnect blocks preview without losing destination and Notion lock UI fits desktop/mobile themes"
+  ]
+}

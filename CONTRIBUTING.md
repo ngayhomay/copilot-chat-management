@@ -1,71 +1,50 @@
-# Phát triển và đóng góp
+# Đóng góp cho ISC4 Chat Exporter 3.1.2
 
-## Môi trường và lệnh
+Chủ sản phẩm minh8356, GitHub ngayhomay. Đọc [contract](docs/ISC4-CONTRACT.md) và [kiến trúc hiện tại](docs/ARCHITECTURE.md) trước khi thay đổi. `docs/MIGRATION-4.5.1.md` là khảo sát lịch sử, không phải danh sách capability đã triển khai.
 
-- Bun >=1.3 để build module ES bằng `scripts/build.js` và `Bun.build`.
-- Node.js >=22.12 để chạy bộ `node:test`.
-- `uv` quản lý Python cho Chromium runner và đóng gói.
-- Python Playwright 1.58.0 khai báo trong metadata của runner; dùng Chromium đã cài hoặc `CHROMIUM_EXECUTABLE`.
+## Môi trường và kiểm tra
+
+- Bun >=1.3 build module ES trong `src/` và `extension/`.
+- Node >=22.12 chạy `node:test`.
+- `uv` quản lý Python cho runner trình duyệt và packager. Runner khai báo dependency riêng.
 
 ```sh
 bun run build
-node --check M365-Copilot-Exporter-2.3.0.user.js
 node --test tests/*.test.cjs
-uv run --with playwright==1.58.0 playwright install chromium
+python -m unittest discover -s tests -p test_release.py
 uv run tests/browser_225.py
+uv run tests/extension_checks.py
 uv run scripts/package-release.py
 ```
 
-Windows PowerShell dùng Chrome có sẵn:
+Nếu runner yêu cầu cài Chromium, làm theo dependency/version khai báo trong runner; có thể dùng `CHROMIUM_EXECUTABLE` khi runner hỗ trợ. Kiểm tra extension bằng Load unpacked `dist/isc4-extension` trong Chromium tương thích Chrome 116+. Tắt userscript cũ trước khi thử M365 history tools.
 
-```powershell
-$env:CHROMIUM_EXECUTABLE = 'C:/Program Files/Google/Chrome/Application/chrome.exe'
-uv run tests/browser_225.py
-```
+Tách bằng chứng logic, fixture/browser, extension thật và tài khoản thật. Fixture provider chỉ chứng minh parser contract, không xác nhận DOM/API live. Không dùng lịch sử hoặc token thật trong fixture. Async test dùng sự kiện/trạng thái chính xác với timeout, không sleep cố định. Không khóa câu chữ tài liệu bằng test.
 
-Runner chặn request ngoài, dùng storage, tài khoản và API giả lập. Không thay fixture
-bằng token hay lịch sử tenant thật. Kết quả hiện tại nằm trong thư mục bị bỏ qua
-`tests/browser-evidence/current/`; bằng chứng lịch sử 2.2.5 được ghi riêng.
-`CASE_NAME`, `CASE_START`, `CASE_LIMIT` chọn ca cụ thể. Tập rỗng phải thất bại;
-chạy một phần không phải bằng chứng cho cả bản phát hành. `SCRIPT_UNDER_TEST`
-chọn userscript khác cho hai bộ kiểm thử. Ghi lệnh và kết quả thực tế trong
-`TEST-REPORT.md`, không dùng số đếm baseline để xác nhận bản mới.
+Kết quả theo phiên bản nằm trong [TEST-REPORT.md](TEST-REPORT.md). Không mang số đếm 2.3 sang bản mới. Ghi đúng lệnh, phạm vi và lỗi khi báo kết quả; packager không thay kiểm thử và không xác minh tenant thật.
 
-## Kỷ luật thay đổi
+## Ranh giới thay đổi
 
-Đọc test của hành vi trước khi sửa. Source hiện tại nằm trong `src/`, còn `source/`
-chỉ giữ lịch sử và nguồn gốc. Không sửa tay JS/TXT đã sinh hoặc vá bản lịch sử để build.
-[Quyết định 2.3.0](docs/REDESIGN.md) đã được chấp nhận, triển khai và xác minh đang thực hiện.
+Build từ source graph hiện tại, không vá JS/TXT đã sinh. `source/` giữ bản 2.3 và lịch sử, không phải đầu vào build. `4.5.1_0/` là khảo sát bị ignore; không sao chép bundle, code, services, ảnh/font hay assets SaveAI vào sản phẩm.
 
-Giữ module nhỏ, có trách nhiệm rõ. `data.js` chia sẻ tiện ích ID/snapshot;
-`selection.js` giữ lựa chọn thuần. Chỉ chia sẻ helper khi các bên có cùng ngữ nghĩa,
-không thêm abstraction cho nhu cầu giả định. `DeleteCore` chỉ giữ selected
-direct/backup; mọi prune thuộc `QuickPruneCore`.
+16 adapter DOM độc lập có scope visible-only, history unknown. ChatGPT có loader active-branch API cho hội thoại hiện tại; provider khác có thể dùng response thụ động khớp route. Visible snapshot only luôn bỏ qua API. Không ghi full-history/API parity hay live-verified nếu chưa có bằng chứng. Poe/Tongyi chưa được hỗ trợ. Giữ lựa chọn ID chính xác, provenance, raw snapshot và không mở rộng tập xuất ngầm.
 
-Chuẩn hóa biến thể giao thức đã hỗ trợ tại ranh giới. Không âm thầm chấp nhận
-danh sách mơ hồ, tài khoản khác hoặc kết quả ghi không chắc chắn. Prune vẫn chỉ
-một Accept, không đọc nội dung hay backup. Selected-delete vẫn có review,
-hai xác nhận và backup tùy chọn. Dùng promise/event hoặc assertion trạng thái có
-timeout cho test async, không dùng sleep cố định. Giữ raw backup đầy đủ và log đã lọc riêng.
+Library removal chỉ cục bộ. M365 history tools giữ prune một Accept, không đọc nội dung/backup; selected-delete giữ review, kiểm tra thay đổi, hai xác nhận và backup tùy chọn. Không thêm xóa ở provider khác hoặc retry POST lỗi/không rõ.
 
-Sửa văn bản thuần không cần test khóa câu chữ. Schema, metadata phiên bản,
-JS/TXT giống hệt nhau và hành vi thật cần được kiểm tra. Giữ thông báo MIT upstream.
+Markdown không mang layout HTML. HTML an toàn; PDF là local print dialog. DOCX/PNG/assets phải báo đúng giới hạn, không hứa media fidelity. HTML import là nội dung readable qua inert parser, không khôi phục raw/role đã mất. Nội dung Notion dùng API chính thức với token phiên ở trusted extension storage, read/preview/create chủ động. Discovery phiên Notion chỉ đọc metadata trong tab đã đăng nhập; không xuất cookie, giả Origin, sync nền hoặc retry ghi tự động.
 
-## Đóng gói
+## Đóng gói, không publish
 
-Sau khi kiểm tra bản phát hành, chạy `uv run scripts/package-release.py`.
-Đầu ra gồm `M365-Copilot-Exporter-2.3.0.user.js`, `Copilot-2.3.0.txt` giống hệt
-và ZIP trong `dist/`. Packager kiểm tra phiên bản filename/metadata/runtime,
-các entry ZIP và checksum. Timestamp entry cố định giúp đầu vào không đổi tạo ZIP
-giống nhau. Manifest trong ZIP bao phủ nội dung; `dist/SHA256SUMS.txt` bao phủ ZIP
-và hai asset độc lập. `source/SHA256SUMS-2.2.5-original.txt` là manifest lịch sử,
-không phải checksum mới.
-Kết quả browser cục bộ hiện tại không được đóng gói; bằng chứng lịch sử giữ nhãn.
-Đóng gói không chạy test và không publish GitHub. Ghi chú dùng cho
-`gh release --notes-file` nằm ở `docs/RELEASE-2.3.0.md`.
+Sau build và các kiểm tra phù hợp, `uv run scripts/package-release.py` tạo:
+
+- `dist/ISC4-Chat-Exporter-3.1.2-extension.zip` từ `dist/isc4-extension`.
+- `dist/ISC4-Chat-Exporter-3.1.2-full.zip` với source/tài liệu và extension.
+- Bản sao `ISC4-Chat-Exporter-3.1.2.user.js`, `.txt` và `SHA256SUMS.txt` trong `dist/`.
+
+Root JS/TXT là cặp M365 tương thích byte-identical. Build ghi `build-info.json`; packager kiểm tra SHA-256 của source/output và inventory trước khi tạo archive, rồi kiểm tra phiên bản, manifest, từng entry ZIP và checksum, với timestamp cố định. Sửa source sau build phải build lại; không chỉnh fingerprint để bỏ qua lỗi. Không đóng gói thư mục bằng chứng `current`; bằng chứng lịch sử giữ nhãn phiên bản. Đóng gói không chạy test và không tạo GitHub release. [Ghi chú 3.1.2](docs/ISC4-RELEASE-3.1.2.md) không tự chứng minh đã publish.
+
+Giữ [LICENSE](LICENSE) và [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt), kể cả attribution của mã M365 tái sử dụng. Branding UI ISC4 không thay nghĩa vụ giấy phép.
 
 ## Báo lỗi
 
-Gửi phiên bản đã cài, trình duyệt/userscript manager, bước tái hiện, kết quả mong
-đợi, mã lỗi và log đã kiểm tra dữ liệu riêng. Nêu rõ danh sách từ API, known IDs
-only hay import. Không đưa backup, token, cookie hoặc ID chưa kiểm tra lên issue công khai.
+Gửi phiên bản, trình duyệt, artifact đã cài, provider/host/path, bước tái hiện và mã lỗi. Với M365, ghi Scope từ API/known IDs/import; với export assets/Notion, ghi cảnh báo và trạng thái không rõ. Loại bỏ token, cookie, archive thật, nội dung chat và ID riêng trước khi chia sẻ.

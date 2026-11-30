@@ -1,9 +1,9 @@
 // ==UserScript==
-// @name         M365 Copilot Exporter
-// @namespace    ganyuke
-// @version      2.3.0
+// @name         ISC4 Chat Exporter - M365 compatibility
+// @namespace    https://github.com/ngayhomay/isc4-chat-exporter
+// @version      3.1.0
 // @description  Copilot backup with HTML, Markdown, API logs and offline import. Selected delete uses two confirmations; prune uses one Accept without content review or backup. Native server history restore is not implemented.
-// @author       ganyuke; Tim Moss; custom merged maintenance
+// @author       minh8356
 // @license      MIT
 // @match        https://m365.cloud.microsoft/*
 // @match        https://copilot.cloud.microsoft/*
@@ -20,6 +20,7 @@
 /*
 MIT License
 
+Copyright (c) 2026 minh8356
 Copyright (c) 2025 ganyuke
 Copyright (c) 2026 Tim Moss
 
@@ -41,9 +42,18 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-M365 Copilot Exporter - third-party notices
+ISC4 Chat Exporter - third-party notices
 
-This community build adapts the supplied M365 Copilot Exporter 2.0.3 and
+New ISC4 product code and presentation: Copyright (c) 2026 minh8356.
+GitHub maintainer: ngayhomay.
+The supplied SaveAI/AI Exporter 4.5.1 distribution is a local reference only;
+its proprietary bundles, service endpoints, branding and assets are not shipped.
+
+KaTeX 0.19.1 (https://github.com/KaTeX/KaTeX), MIT License.
+Copyright (c) 2013-2020 Khan Academy and other contributors.
+The full permission/warranty notice is included in licenses/KaTeX-LICENSE.txt.
+
+The M365 compatibility and archival modules adapt the supplied M365 Copilot Exporter 2.0.3 and
 M365 Copilot Chat Conversation Exporter 1.0.42, as recorded in the embedded
 userscript license. New adaptation code is distributed under the same MIT terms.
 
@@ -65,6 +75,28 @@ The complete MIT permission and warranty notice is in LICENSE and embedded
 in the distributed userscript. Keep those notices with redistributed copies.
 Microsoft and product names remain the property of their respective owners.
 This repository is not an official Microsoft or upstream release.
+
+The MIT License (MIT)
+
+Copyright (c) 2013-2020 Khan Academy and other contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 */
 (() => {
 
@@ -1793,13 +1825,13 @@ This repository is not an official Microsoft or upstream release.
   })();
 
   // src/metadata.js
-  var EXPORTER_VERSION = "2.3.0";
+  var EXPORTER_VERSION = "3.1.0";
   var USERSCRIPT_HEADER = `// ==UserScript==
-// @name         M365 Copilot Exporter
-// @namespace    ganyuke
+// @name         ISC4 Chat Exporter - M365 compatibility
+// @namespace    https://github.com/ngayhomay/isc4-chat-exporter
 // @version      ${EXPORTER_VERSION}
 // @description  Copilot backup with HTML, Markdown, API logs and offline import. Selected delete uses two confirmations; prune uses one Accept without content review or backup. Native server history restore is not implemented.
-// @author       ganyuke; Tim Moss; custom merged maintenance
+// @author       minh8356
 // @license      MIT
 // @match        https://m365.cloud.microsoft/*
 // @match        https://copilot.cloud.microsoft/*
@@ -2386,2896 +2418,262 @@ ${marker}`;
     return Object.freeze({ normalizeConversation, createRecord, makeBackup, parseImport, toMarkdown, toChatGPT, sanitizeFilename, stableStringify });
   })();
 
-  // src/readable-markdown.js
-  var LegacyMarkdown = (() => {
-    const SCRIPT_VERSION = EXPORTER_VERSION + " (renderer based on 1.0.42)";
-    const ADD_RULE_BETWEEN_BLOCKS = true;
-    const COLLAPSE_DUP_STATUS = true;
-    const settings = Object.freeze({ includeUnclassifiedRecords: true });
-    function formatReadableTimestamp(ts) {
-      if (!ts)
-        return "";
-      const d = new Date(ts);
-      if (Number.isNaN(d.getTime()))
-        return String(ts);
-      const yyyy = d.getFullYear();
-      const mm = String(d.getMonth() + 1).padStart(2, "0");
-      const dd = String(d.getDate()).padStart(2, "0");
-      const hh = String(d.getHours()).padStart(2, "0");
-      const mi = String(d.getMinutes()).padStart(2, "0");
-      const ss = String(d.getSeconds()).padStart(2, "0");
-      return `${yyyy}-${mm}-${dd} ${hh}:${mi}:${ss}`;
-    }
-    function buildTurnMeta(turn) {
-      const bits = [];
-      if (turn?.turnCount != null)
-        bits.push(`Turn ${turn.turnCount}`);
-      const ts = formatReadableTimestamp(turn?.createdAt);
-      if (ts)
-        bits.push(ts);
-      if (Number.isFinite(turn?.sourceCount) && turn.sourceCount > 0) {
-        bits.push(`Sources ${turn.sourceCount}`);
-      }
-      return bits.length ? `_${bits.join(" · ")}_` : "";
-    }
-    function isHttpUrl(s) {
-      return typeof s === "string" && /^https?:\/\//i.test(s);
-    }
-    function domainFromUrl(url) {
-      try {
-        const host = new URL(url).hostname.replace(/^www\./i, "");
-        return host || "";
-      } catch {
-        return "";
-      }
-    }
-    function stripSearchPayloadDecorators(text) {
-      return String(text || "").trim().replace(/^\*+/, "").replace(/\*+$/, "").trim();
-    }
-    function hiddenTextLooksLikeSearchInvocation(text) {
-      return /^search_web\s*\(/i.test(stripSearchPayloadDecorators(text));
-    }
-    function looksLikeSearchResultsObject(value) {
-      if (!value || typeof value !== "object" || Array.isArray(value)) {
-        return false;
-      }
-      const searchResultKeys = [
-        "Images",
-        "AppResults",
-        "WebPages",
-        "web_search_results"
-      ];
-      for (const key of searchResultKeys) {
-        if (Object.prototype.hasOwnProperty.call(value, key)) {
-          return true;
-        }
-      }
-      return false;
-    }
-    function looksLikeRawSearchResultPayload(text) {
-      const t = stripSearchPayloadDecorators(text);
-      if (!t)
-        return false;
-      if (/^(images|web_pages|app_results|web_search_results)\s*\(/i.test(t)) {
-        return true;
-      }
-      if (/^\{\s*"(Images|AppResults|WebPages|web_search_results)"\s*:/i.test(t)) {
-        return true;
-      }
-      if (/^\[\s*\{\s*"query"\s*:\s*"/i.test(t) && /"result"\s*:\s*"\{\\?"?(Images|AppResults|WebPages|web_search_results)/i.test(t)) {
-        return true;
-      }
-      try {
-        const parsed = JSON.parse(t);
-        if (looksLikeSearchResultsObject(parsed))
-          return true;
-        if (Array.isArray(parsed)) {
-          for (const item of parsed) {
-            if (!item || typeof item !== "object") {
-              continue;
-            }
-            if (looksLikeSearchResultsObject(item)) {
-              return true;
-            }
-            const result = typeof item.result === "string" ? item.result.trim() : "";
-            if (!result) {
-              continue;
-            }
-            try {
-              if (looksLikeSearchResultsObject(JSON.parse(result))) {
-                return true;
-              }
-            } catch {
-              if (/^\{\s*"(Images|AppResults|WebPages|web_search_results)"\s*:/i.test(result)) {
-                return true;
-              }
-            }
-          }
-        }
-      } catch {}
-      return false;
-    }
-    function renderCitationsDetails(citations) {
-      const items = uniqBy(citations || [], (c) => c.url).filter((c) => isHttpUrl(c.url));
-      if (!items.length)
-        return "";
-      const lines = [
-        "<details>",
-        `<summary>Sources / citations (${items.length})</summary>`,
-        ""
-      ];
-      for (const c of items) {
-        const title = c.title || c.url;
-        const domain = domainFromUrl(c.url);
-        lines.push(`- [${title}](${c.url})${domain ? ` — ${domain}` : ""}`);
-      }
-      lines.push("", "</details>");
-      return lines.join(`
-`);
-    }
-    function improveDisplayMathSpacing(text) {
-      if (!text)
-        return text;
-      const lines = String(text).split(/\r?\n/);
-      const out = [];
-      for (const line of lines) {
-        const trimmed = line.trim();
-        const isStandaloneMath = /^\$[^$]+\$$/.test(trimmed) && /(?:=|\\frac|\\sum|\\int|\\sqrt|\^|_|\\begin|\\end)/.test(trimmed);
-        if (isStandaloneMath && out.length && out[out.length - 1] !== "") {
-          out.push("");
-        }
-        out.push(line);
-        if (isStandaloneMath)
-          out.push("");
-      }
-      return out.join(`
-`).replace(/\n{4,}/g, `
+  // src/document.js
+  var roles = new Set(["user", "assistant", "system", "tool", "unknown"]);
+  var object = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 
-
-`).trim();
-    }
-    function uniqBy(arr, keyFn) {
-      const out = [];
-      const seen = new Set;
-      for (const item of arr || []) {
-        const k = keyFn(item);
-        if (!k) {
-          continue;
-        }
-        if (seen.has(k)) {
-          continue;
-        }
-        seen.add(k);
-        out.push(item);
-      }
-      return out;
-    }
-    function escapeHtml(s) {
-      return (s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
-    }
-    function escapeMarkdown(s) {
-      return String(s ?? "").replace(/([\`*_{}\[\]()#+\-.!|>])/g, "$1");
-    }
-    function collapseRepeatedTrailingLinks(text) {
-      if (!text)
-        return text;
-      const lines = String(text).split(/\r?\n/);
-      const mdLinkRe = /(\[[^\]]+\]\((https?:\/\/[^\)]+)\))\s*$/;
-      let prevUrl = null;
-      for (let i = 0;i < lines.length; i++) {
-        const m = lines[i].match(mdLinkRe);
-        if (!m) {
-          prevUrl = null;
-          continue;
-        }
-        const full = m[1];
-        const url = m[2];
-        if (prevUrl && url === prevUrl) {
-          const remainder = lines[i].replace(full, "").replace(/\s+$/, "");
-          lines[i] = remainder || null;
-        } else {
-          prevUrl = url;
-        }
-      }
-      return lines.filter((line) => line !== null).join(`
-`);
-    }
-    const STATUS_TOKENS = new Set([
-      "Reviewing the data...",
-      "Thinking...",
-      "No content returned",
-      "Success",
-      "Failure"
-    ]);
-    function normalizeStatusToken(line) {
-      const t = (line || "").trim();
-      return t.replace(/^_+/, "").replace(/_+$/, "").trim();
-    }
-    function collapseDuplicateStatusLines(text) {
-      if (!text || !COLLAPSE_DUP_STATUS)
-        return text;
-      const lines = String(text).split(/\r?\n/);
-      const out = [];
-      let prev = null;
-      for (const line of lines) {
-        const tok = normalizeStatusToken(line);
-        if (STATUS_TOKENS.has(tok) && prev === tok) {
-          continue;
-        }
-        out.push(line);
-        prev = STATUS_TOKENS.has(tok) ? tok : null;
-      }
-      return out.join(`
-`);
-    }
-    function dropNoContentReturned(text) {
-      if (!text)
-        return text;
-      const lines = String(text).split(/\r?\n/);
-      const out = [];
-      for (const line of lines) {
-        if (normalizeStatusToken(line) === "No content returned") {
-          continue;
-        }
-        out.push(line);
-      }
-      return out.join(`
-`);
-    }
-    function formatReasoningSteps(text) {
-      return text;
-    }
-    const SYSTEM_LINE_EXACT = new Set([
-      "Reviewing the data...",
-      "Thinking...",
-      "No content returned",
-      "Success",
-      "Failure"
-    ]);
-    function italicizeSystemishOutsideFences(text) {
-      if (!text)
-        return text;
-      const lines = String(text).split(/\r?\n/);
-      const newLines = [];
-      let fenceMarker = "";
-      let fenceLength = 0;
-      for (const originalLine of lines) {
-        const originalTrimmed = originalLine.trim();
-        const fence = originalTrimmed.match(/^(`{3,}|~{3,})/);
-        if (fence) {
-          const marker = fence[1][0];
-          const length = fence[1].length;
-          if (!fenceMarker) {
-            fenceMarker = marker;
-            fenceLength = length;
-          } else if (marker === fenceMarker && length >= fenceLength) {
-            fenceMarker = "";
-            fenceLength = 0;
-          }
-          newLines.push(originalLine);
-          continue;
-        }
-        if (fenceMarker) {
-          newLines.push(originalLine);
-          continue;
-        }
-        const line = originalLine.replace(/^([ \t]*)\*\*([^*\r\n]{3,80})\*\*[ \t]*(?=[A-Z0-9])/, "$1*$2* ");
-        const trimmed = line.trim();
-        if (!trimmed) {
-          newLines.push(line);
-          continue;
-        }
-        if (trimmed.startsWith("- ✅ **")) {
-          newLines.push(line);
-          continue;
-        }
-        const norm = normalizeStatusToken(trimmed);
-        if (SYSTEM_LINE_EXACT.has(norm)) {
-          newLines.push(`_${norm}_`);
-          continue;
-        }
-        if (/^Traceback\b/.test(norm) || /^FileNotFoundError\b/.test(norm) || /^SyntaxWarning\b/.test(norm)) {
-          newLines.push(`_${norm}_`);
-          continue;
-        }
-        newLines.push(line);
-      }
-      return newLines.join(`
-`);
-    }
-    function normalizeInlineLatexMath(text) {
-      if (!text)
-        return text;
-      let out = "";
-      let i = 0;
-      let inFence = false;
-      while (i < text.length) {
-        if (text.startsWith("```", i)) {
-          inFence = !inFence;
-          out += "```";
-          i += 3;
-          continue;
-        }
-        if (!inFence && text[i] === "\\" && text[i + 1] === "(") {
-          i += 2;
-          const start = i;
-          while (i < text.length && !(text[i] === "\\" && text[i + 1] === ")")) {
-            i++;
-          }
-          const inner = text.slice(start, i).trim();
-          out += "$" + inner + "$";
-          i += 2;
-          continue;
-        }
-        out += text[i];
-        i++;
-      }
-      return out;
-    }
-    function normalizeLatexDisplayMath(text) {
-      if (!text)
-        return text;
-      let out = "";
-      let i = 0;
-      while (i < text.length) {
-        if (text[i] === "\\" && text[i + 1] === "[") {
-          i += 2;
-          const start = i;
-          while (i < text.length && !(text[i] === "\\" && text[i + 1] === "]")) {
-            i++;
-          }
-          const inner = text.slice(start, i).trim();
-          out += "$" + inner + "$";
-          i += 2;
-        } else {
-          out += text[i];
-          i++;
-        }
-      }
-      return out;
-    }
-    function repairSplitMarkdownHeadingContinuations(text) {
-      if (!text) {
-        return text;
-      }
-      const lines = String(text).replace(/\r\n/g, `
-`).split(`
-`);
-      const out = [];
-      let inFence = false;
-      let fenceMarker = "";
-      let fenceLength = 0;
-      function isFenceLine(trimmed) {
-        return trimmed.match(/^(`{3,}|~{3,})(.*)$/);
-      }
-      function isContinuationCandidate(value) {
-        const s = String(value || "").trim();
-        if (!s || s.length > 90) {
-          return false;
-        }
-        if (/^(?:#{1,6}\s+|[-*+]\s+|<\/?details\b|<summary\b|```+|~~~+)/.test(s)) {
-          return false;
-        }
-        return /^[A-Z0-9`"'“‘(]/.test(s) && /[?:)]$/.test(s);
-      }
-      for (let i = 0;i < lines.length; i += 1) {
-        const line = lines[i];
-        const trimmed = line.trim();
-        const fence = isFenceLine(trimmed);
-        if (fence) {
-          const marker = fence[1][0];
-          const length = fence[1].length;
-          if (!inFence) {
-            inFence = true;
-            fenceMarker = marker;
-            fenceLength = length;
-          } else if (marker === fenceMarker && length >= fenceLength) {
-            inFence = false;
-            fenceMarker = "";
-            fenceLength = 0;
-          }
-          out.push(line);
-          continue;
-        }
-        if (!inFence && /^#{1,6}\s+/.test(trimmed) && i + 1 < lines.length && isContinuationCandidate(lines[i + 1])) {
-          const currentBody = trimmed.replace(/^#{1,6}\s+/, "");
-          const nextTrimmed = lines[i + 1].trim();
-          if (/^(?:\d{1,3}|[A-Z]{1,2})\)\s+/.test(currentBody) && currentBody.length >= 18 && currentBody.length <= 100 && !/[.!?:]$/.test(currentBody)) {
-            out.push(`${trimmed} ${nextTrimmed}`);
-            i += 1;
-            continue;
-          }
-        }
-        out.push(line);
-      }
-      return out.join(`
-`);
-    }
-    function normalizeMarkdownBlockBoundaries(text) {
-      if (!text)
-        return text;
-      const lines = String(text).replace(/\r\n/g, `
-`).split(`
-`);
-      const out = [];
-      let inFence = false;
-      function pushBlankLine() {
-        if (out.length === 0) {
-          return;
-        }
-        if (out[out.length - 1] !== "")
-          out.push("");
-      }
-      function isEnumeratedListLine(trimmed) {
-        return /^([A-Z]|\d+)\.\s+/.test(trimmed);
-      }
-      function isStructuralLine(trimmed) {
-        return !trimmed || /^#{1,6}\s+/.test(trimmed) || /^---+$/.test(trimmed) || /^```+/.test(trimmed) || trimmed.startsWith("<details>") || trimmed.startsWith("</details>") || trimmed.startsWith("<summary>") || trimmed.startsWith("**Sources:**") || trimmed.startsWith("<summary>Sources / citations") || trimmed.startsWith("**Images:**") || trimmed.startsWith("**Links (from cards / metadata):**") || trimmed.startsWith("**Code:**") || trimmed.startsWith("**Output:**") || trimmed.startsWith("**Error:**") || trimmed.startsWith("**Status:**") || /^[-*+]\s+/.test(trimmed) || isEnumeratedListLine(trimmed);
-      }
-      function splitGluedHeadingLine(trimmed) {
-        const headingMatch = trimmed.match(/^(#{1,6})\s+(.+)$/);
-        if (!headingMatch) {
-          return [trimmed];
-        }
-        const rawBody = headingMatch[2].trim();
-        function wordCount(value) {
-          return String(value || "").trim().split(/\s+/).filter(Boolean).length;
-        }
-        function looksLikeEnumeratedHeading(value) {
-          return /^(?:\d{1,3}|[A-Z]{1,2})\)\s+/.test(value);
-        }
-        function looksLikeTitleFragment(value) {
-          const s = value.trim();
-          if (!looksLikeEnumeratedHeading(s)) {
-            return false;
-          }
-          if (s.length < 18 || s.length > 120 || /[.!?]$/.test(s)) {
-            return false;
-          }
-          const count = wordCount(s);
-          return count >= 3 && count <= 12;
-        }
-        function looksLikeParagraphStart(value) {
-          const s = value.trim();
-          if (s.length < 24 || wordCount(s) < 5) {
-            return false;
-          }
-          if (/^(?:[-*+]\s+|```+|~~~+|#{1,6}\s+)/.test(s)) {
-            return false;
-          }
-          return /^["'“‘(\[]?[A-Z0-9]/.test(s);
-        }
-        function splitAfterEmphasizedHeadingTitle(value) {
-          const match = value.match(/^(.{1,120}\*[^*]{2,160}\*)\s+([A-Z][\s\S]{24,})$/);
-          if (!match) {
-            return null;
-          }
-          const title = match[1].trim();
-          const body = match[2].trim();
-          if (wordCount(title) <= 16 && looksLikeParagraphStart(body)) {
-            return [title, body];
-          }
-          return null;
-        }
-        const emphasizedSplit = splitAfterEmphasizedHeadingTitle(rawBody);
-        if (emphasizedSplit) {
-          return [`${headingMatch[1]} ${emphasizedSplit[0]}`, emphasizedSplit[1]];
-        }
-        if (!looksLikeEnumeratedHeading(rawBody)) {
-          return [trimmed];
-        }
-        const minTitleLength = 28;
-        const maxTitleLength = Math.min(120, Math.max(0, rawBody.length - 24));
-        for (let i = minTitleLength;i <= maxTitleLength; i += 1) {
-          if (!/\s/.test(rawBody[i])) {
-            continue;
-          }
-          const title = rawBody.slice(0, i).trim();
-          const body = rawBody.slice(i).trim();
-          if (looksLikeTitleFragment(title) && looksLikeParagraphStart(body)) {
-            return [`${headingMatch[1]} ${title}`, body];
-          }
-        }
-        return [trimmed];
-      }
-      function normalizeAnswerHeadingLine(trimmed) {
-        const headingMatch = trimmed.match(/^(#{1,6})\s+(.+)$/);
-        if (!headingMatch) {
-          return trimmed;
-        }
-        const body = headingMatch[2].trim();
-        if (/^(👤|🤖)\s+/.test(body)) {
-          return trimmed;
-        }
-        if (/^\d{1,3}\)\s+/.test(body)) {
-          return `### ${body}`;
-        }
-        if (/^[A-Z]{1,2}\)\s+/.test(body)) {
-          return `#### ${body}`;
-        }
-        if (headingMatch[1].length < 3) {
-          return `### ${body}`;
-        }
-        return trimmed;
-      }
-      function processLine(line) {
-        const trimmed = line.trim();
-        if (/^```+/.test(trimmed)) {
-          inFence = !inFence;
-          out.push(line);
-          return;
-        }
-        if (!inFence) {
-          if (/^#{1,6}\s+/.test(trimmed)) {
-            const splitParts = splitGluedHeadingLine(trimmed);
-            const safeHeading = normalizeAnswerHeadingLine(splitParts[0]);
-            pushBlankLine();
-            out.push(safeHeading);
-            out.push("");
-            if (splitParts.length > 1) {
-              out.push(splitParts[1]);
-              out.push("");
-            }
-            return;
-          }
-          if (trimmed.startsWith("**Sources:**") || trimmed.startsWith("<summary>Sources / citations") || trimmed.startsWith("**Images:**") || trimmed.startsWith("**Links (from cards / metadata):**") || trimmed.startsWith("**Code:**") || trimmed.startsWith("**Output:**") || trimmed.startsWith("**Error:**")) {
-            pushBlankLine();
-            out.push(trimmed);
-            out.push("");
-            return;
-          }
-          if (isEnumeratedListLine(trimmed)) {
-            pushBlankLine();
-            out.push(trimmed);
-            return;
-          }
-          if (/^\*\*[^*].*?\*\*\s+/.test(trimmed) && !/^\*\*(Status|Sources|Images|Links \(from cards \/ metadata\)|Error|Tool run|Reasoning|Code|Output)/.test(trimmed)) {
-            const m = trimmed.match(/^(\*\*[^*].*?\*\*)(\s+)(.+)$/);
-            if (m) {
-              pushBlankLine();
-              out.push(m[1]);
-              out.push("");
-              out.push(m[3]);
-              return;
-            }
-          }
-          if (/^[A-Z][a-z].+\.[A-Z]/.test(trimmed)) {
-            const dot = trimmed.indexOf(".");
-            const rest = trimmed.slice(dot + 1).trim();
-            if (rest) {
-              pushBlankLine();
-              out.push(trimmed.slice(0, dot + 1));
-              out.push("");
-              out.push(rest);
-              return;
-            }
-          }
-          if (/^---+$/.test(trimmed)) {
-            pushBlankLine();
-            out.push("---");
-            out.push("");
-            return;
-          }
-        }
-        out.push(line);
-      }
-      for (const line of lines)
-        processLine(line);
-      const compact = out.join(`
-`).replace(/\n{3,}/g, `
-
-`).trim();
-      const compactLines = compact.split(`
-`);
-      const merged = [];
-      inFence = false;
-      for (let i = 0;i < compactLines.length; i++) {
-        const line = compactLines[i];
-        const trimmed = line.trim();
-        if (/^```+/.test(trimmed)) {
-          inFence = !inFence;
-          merged.push(line);
-          continue;
-        }
-        if (!inFence && isEnumeratedListLine(trimmed)) {
-          let item = trimmed;
-          let j = i + 1;
-          while (j < compactLines.length) {
-            const nextTrimmed = compactLines[j].trim();
-            if (isStructuralLine(nextTrimmed)) {
-              break;
-            }
-            item += " " + nextTrimmed.replace(/\s+/g, " ").trim();
-            j += 1;
-          }
-          merged.push(item);
-          i = j - 1;
-          continue;
-        }
-        merged.push(line);
-      }
-      return merged.join(`
-`).replace(/\n{3,}/g, `
-
-`).trim();
-    }
-    function guessFenceLangFromText(text) {
-      const t = String(text || "").trim();
-      if (!t)
-        return "text";
-      if (/^(import\s+\S+|from\s+\S+\s+import\s+|def\s+\w+\(|class\s+\w+\b|try:|with\s+\w+\b|for\s+\w+\s+in\b|if\s+.+:)/m.test(t)) {
-        return "python";
-      }
-      if (/^\s*[{\[]/.test(t))
-        return "json";
-      return "text";
-    }
-    function longestFenceRun(text, marker) {
-      const escaped = marker === "`" ? "`" : "~";
-      const re = new RegExp(`${escaped}+`, "g");
-      const matches = String(text || "").match(re) || [];
-      let maxLen = 0;
-      for (const m of matches) {
-        if (m.length > maxLen)
-          maxLen = m.length;
-      }
-      return maxLen;
-    }
-    function longestBacktickRun(text) {
-      return longestFenceRun(text, "`");
-    }
-    function renderFencedBlock(text, lang = "text") {
-      if (!text)
-        return "";
-      const body = String(text).replace(/\r\n/g, `
-`).trimEnd();
-      const backtickLen = Math.max(3, longestFenceRun(body, "`") + 1);
-      const tildeLen = Math.max(3, longestFenceRun(body, "~") + 1);
-      const marker = backtickLen <= tildeLen ? "`" : "~";
-      const fence = marker.repeat(marker === "`" ? backtickLen : tildeLen);
-      const opener = lang ? `${fence}${lang}` : fence;
-      return [opener, body, fence].join(`
-`);
-    }
-    function hardenNestedMarkdownFenceExamples(text) {
-      if (!text)
-        return text;
-      const lines = String(text).replace(/\r\n/g, `
-`).split(`
-`);
-      for (let i = 0;i < lines.length - 3; i += 1) {
-        const opener = lines[i].trim().match(/^(```+|~~~+)(markdown|md|text)\s*$/i);
-        if (!opener) {
-          continue;
-        }
-        const marker = opener[1][0];
-        const outerLen = opener[1].length;
-        const innerOpen = lines[i + 1].trim().match(/^(```+|~~~+)[A-Za-z0-9_-]*\s*$/);
-        if (!innerOpen || innerOpen[1][0] !== marker || innerOpen[1].length < outerLen) {
-          continue;
-        }
-        let innerClose = -1;
-        for (let j = i + 2;j < lines.length; j += 1) {
-          const close = lines[j].trim().match(/^(```+|~~~+)\s*$/);
-          if (close && close[1][0] === marker && close[1].length >= innerOpen[1].length) {
-            innerClose = j;
-            break;
-          }
-        }
-        if (innerClose < 0 || innerClose + 1 >= lines.length) {
-          continue;
-        }
-        const outerClose = lines[innerClose + 1].trim().match(/^(```+|~~~+)\s*$/);
-        if (!outerClose || outerClose[1][0] !== marker || outerClose[1].length < outerLen) {
-          continue;
-        }
-        const body = lines.slice(i + 1, innerClose + 1).join(`
-`);
-        const safeLen = Math.max(outerLen, longestFenceRun(body, marker) + 1);
-        const safeFence = marker.repeat(safeLen);
-        const suffix = lines[i].trim().slice(opener[1].length);
-        lines[i] = `${safeFence}${suffix}`;
-        lines[innerClose + 1] = safeFence;
-        i = innerClose + 1;
-      }
-      return lines.join(`
-`);
-    }
-    function promoteOuterMarkdownExampleFences(text) {
-      if (!text)
-        return text;
-      const lines = String(text).replace(/\r\n/g, `
-`).split(`
-`);
-      function nextShortFenceNonBlankIndex(start) {
-        for (let i = start;i < lines.length; i += 1) {
-          if (lines[i].trim())
-            return i;
-        }
-        return -1;
-      }
-      function isAfterExampleBoundary(trimmed) {
-        return trimmed === "---" || /^#{1,6}\s+/.test(trimmed) || /^\*+\s*(Notes|Rules|Definition|Rendering|Reason|Include|Collapsed)\b/i.test(trimmed) || /^➡\s+Rendered as:/i.test(trimmed) || /^\|/.test(trimmed);
-      }
-      for (let i = 0;i < lines.length - 2; i += 1) {
-        const opener = lines[i].trim().match(/^(```+|~~~+)(markdown|md)\s*$/i);
-        if (!opener) {
-          continue;
-        }
-        const marker = opener[1][0];
-        const outerLen = opener[1].length;
-        const fenceLines = [];
-        let closeIdx = -1;
-        const scanLimit = Math.min(lines.length, i + 160);
-        for (let j = i + 1;j < scanLimit; j += 1) {
-          const candidate = lines[j].trim().match(/^(```+|~~~+)[A-Za-z0-9_-]*\s*$/);
-          if (candidate && candidate[1][0] === marker && candidate[1].length >= outerLen) {
-            fenceLines.push(j);
-            const nextIdx = nextShortFenceNonBlankIndex(j + 1);
-            const nextTrimmed = nextIdx >= 0 ? lines[nextIdx].trim() : "";
-            if (nextIdx < 0 || isAfterExampleBoundary(nextTrimmed)) {
-              if (fenceLines.length >= 2) {
-                closeIdx = j;
-              }
-              break;
-            }
-          }
-        }
-        if (closeIdx < 0) {
-          continue;
-        }
-        const body = lines.slice(i + 1, closeIdx).join(`
-`);
-        const safeLen = Math.max(outerLen, longestFenceRun(body, marker) + 1);
-        const safeFence = marker.repeat(safeLen);
-        const suffix = lines[i].trim().slice(opener[1].length);
-        lines[i] = `${safeFence}${suffix}`;
-        lines[closeIdx] = safeFence;
-        i = closeIdx;
-      }
-      return lines.join(`
-`);
-    }
-    function closeShortFenceClosersBeforeMarkdownBoundaries(text) {
-      if (!text) {
-        return text;
-      }
-      const lines = String(text).replace(/\r\n/g, `
-`).split(`
-`);
-      let openMarker = "";
-      let openLength = 0;
-      let nestedShortFenceLength = 0;
-      function cascadeShortFenceNextNonBlankIndex(start) {
-        for (let i = start;i < lines.length; i += 1) {
-          if (lines[i].trim()) {
-            return i;
-          }
-        }
-        return -1;
-      }
-      function cascadeShortFencePreviousNonBlankIndex(start) {
-        for (let i = start;i >= 0; i -= 1) {
-          if (lines[i].trim()) {
-            return i;
-          }
-        }
-        return -1;
-      }
-      function looksLikeShortFenceBoundary(trimmed) {
-        return !trimmed || trimmed === "---" || /^#{1,6}\s+/.test(trimmed) || /^(?:before|after|and|into|to|becomes|renders? as|target(?: output)?):\s*$/i.test(trimmed) || /^that should become\b/i.test(trimmed) || /^#\s+[👤🤖]\s+(?:USER|COPILOT)\b/.test(trimmed) || /^<\/?details\b/i.test(trimmed) || /^<summary\b/i.test(trimmed) || /^\*\*(?:Status|Output|Error|Code|Sources|Images|Links)\*\*:?$/i.test(trimmed);
-      }
-      function looksLikeExampleLeadIn(trimmed) {
-        return /^(?:before|after|and|into|to|becomes|renders? as|target(?: output)?):\s*$/i.test(trimmed) || /^that should become\b/i.test(trimmed) || /^(?:the fix turns cases like|examples?|sample|expected|actual|input|output):\s*$/i.test(trimmed);
-      }
-      for (let i = 0;i < lines.length; i += 1) {
-        const match = lines[i].match(/^(\s*)(`{3,}|~{3,})([A-Za-z0-9_-]*)\s*$/);
-        if (!match) {
-          continue;
-        }
-        const leading = match[1];
-        const marker = match[2][0];
-        const length = match[2].length;
-        const info = match[3] || "";
-        if (!openMarker) {
-          openMarker = marker;
-          openLength = length;
-          nestedShortFenceLength = 0;
-          continue;
-        }
-        if (marker !== openMarker) {
-          continue;
-        }
-        if (length >= openLength) {
-          openMarker = "";
-          openLength = 0;
-          nestedShortFenceLength = 0;
-          continue;
-        }
-        if (openLength > 3 && length >= 3) {
-          if (info) {
-            nestedShortFenceLength = length;
-            continue;
-          }
-          if (nestedShortFenceLength && length >= nestedShortFenceLength) {
-            nestedShortFenceLength = 0;
-            continue;
-          }
-          const nextIdx = cascadeShortFenceNextNonBlankIndex(i + 1);
-          const prevIdx = cascadeShortFencePreviousNonBlankIndex(i - 1);
-          const nextTrimmed = nextIdx >= 0 ? lines[nextIdx].trim() : "";
-          const prevTrimmed = prevIdx >= 0 ? lines[prevIdx].trim() : "";
-          if (nextIdx < 0 || looksLikeShortFenceBoundary(nextTrimmed) || looksLikeExampleLeadIn(prevTrimmed)) {
-            lines[i] = leading + marker.repeat(openLength);
-            openMarker = "";
-            openLength = 0;
-            nestedShortFenceLength = 0;
-          }
-        }
-      }
-      return lines.join(`
-`);
-    }
-    function indentMarkdown(text, prefix) {
-      return String(text || "").split(/\r?\n/).map((line) => `${prefix}${line}`).join(`
-`);
-    }
-    function adaptiveBodyToFieldMap(cards) {
-      const fields = {};
-      const parts = [];
-      for (const card of cards || []) {
-        const body = Array.isArray(card?.body) ? card.body : [];
-        for (const node of body) {
-          const text = adaptiveBodyNodeToMarkdown(node).trim();
-          if (!text) {
-            continue;
-          }
-          if (node?.id)
-            fields[node.id] = text;
-          parts.push(text);
-        }
-      }
-      return { fields, parts };
-    }
-    function normalizeReasoningText(text) {
-      let t = String(text || "").trim();
-      t = t.replace(/^\*\*(.*?)\*\*/, "$1 —");
-      return t.replace(/\s+/g, " ").trim();
-    }
-    function renderReasoningSection(items) {
-      const lines = [];
-      for (const msg of items || []) {
-        const t = normalizeReasoningText(msg?.text || "");
-        if (t)
-          lines.push(`- ${t}`);
-      }
-      if (!lines.length)
-        return "";
-      return [
-        "<details>",
-        "<summary>Reasoning / progress</summary>",
-        "",
-        ...lines,
-        "</details>"
-      ].join(`
-`);
-    }
-    function isCanonicalToolRunProgressMessage(msg) {
-      return msg?.author === "bot" && msg?.messageType === "Progress" && normalizeStatusToken(msg?.text || "") === "Coding and executing" && Array.isArray(msg?.adaptiveCards) && msg.adaptiveCards.length;
-    }
-    function isMeaningfulGenericProgressMessage(msg) {
-      if (msg?.author !== "bot" || msg?.messageType !== "Progress") {
-        return false;
-      }
-      if (msg?.contentOrigin === "ChainOfThoughtSummary") {
-        return false;
-      }
-      if (isCanonicalToolRunProgressMessage(msg) || isLongFileMapReduceProgressMessage(msg)) {
-        return false;
-      }
-      const text = normalizeReasoningText(msg?.text || "");
-      if (!text) {
-        return false;
-      }
-      const statusToken = normalizeStatusToken(text);
-      if (statusToken === "No content returned" || statusToken === "Success" || statusToken === "Failure") {
-        return false;
-      }
-      return true;
-    }
-    function renderProcessTimelineSection(entries) {
-      const orderedEntries = (entries || []).filter((entry) => entry && entry.rendered).sort((a, b) => a.sortAt - b.sortAt);
-      if (!orderedEntries.length) {
-        return "";
-      }
-      const stepWord = orderedEntries.length === 1 ? "step" : "steps";
-      const lines = [
-        "<details>",
-        `<summary>Reasoning completed in ${orderedEntries.length} ${stepWord}</summary>`,
-        ""
-      ];
-      orderedEntries.forEach((entry) => {
-        if (entry.kind === "detail") {
-          lines.push(entry.rendered.trim(), "");
-        } else {
-          lines.push(entry.rendered.trim(), "");
-        }
-      });
-      lines.push("</details>");
-      return lines.join(`
-`).replace(/\n{3,}/g, `
-
-`).trim();
-    }
-    function normalizeToolRunSummaryTitle(text) {
-      let title = String(text || "").trim().replace(/\s+/g, " ");
-      title = title.replace(/^\*\*(.*?)\*\*$/, "$1").trim();
-      return title || "Tool run";
-    }
-    function toolRunSummaryTitle(msg, fields, parts) {
-      const cardTitle = fields?.Header || fields?.Title || (parts || []).find((part) => normalizeStatusToken(part || ""));
-      return normalizeToolRunSummaryTitle(cardTitle || msg?.text || "Tool run");
-    }
-    function renderToolRunSection(msg, allItems) {
-      const { fields, parts } = adaptiveBodyToFieldMap(msg?.adaptiveCards || []);
-      const header = fields.Header || normalizeStatusToken(msg?.text || "");
-      if (normalizeStatusToken(header) !== "Coding and executing") {
-        return "";
-      }
-      const code = fields.Content || msg?.hiddenText || "";
-      const status = fields.Status || "";
-      const output = fields.ExecutionOutput || "";
-      const error = fields.ExecutionError || "";
-      const summaryTitle = toolRunSummaryTitle(msg, fields, parts);
-      const lines = [
-        "<details>",
-        `<summary>${escapeHtml(summaryTitle)}${status ? ` — ${escapeHtml(status)}` : ""}</summary>`,
-        ""
-      ];
-      if (code) {
-        lines.push("**Code:**", "");
-        lines.push(renderFencedBlock(code, guessFenceLangFromText(code)), "");
-      }
-      if (status) {
-        lines.push(`**Status:** ${status}`, "");
-      }
-      if (output) {
-        lines.push("**Output:**", "");
-        lines.push(renderFencedBlock(output, "text"), "");
-      }
-      if (error) {
-        lines.push("**Error:**", "");
-        lines.push(renderFencedBlock(error, "text"), "");
-      }
-      const pluginFootnote = pluginFootnoteForMessage(msg) || pyexecPluginFootnoteForToolRun(msg, allItems, code);
-      if (pluginFootnote) {
-        lines.push(pluginFootnote, "");
-      }
-      lines.push("</details>");
-      return lines.join(`
-`).replace(/\n{3,}/g, `
-
-`).trim();
-    }
-    function normalizeCopilotBodyMarkdown(md) {
-      const text = String(md || "");
-      if (!text)
-        return "";
-      const lines = text.split(/\r?\n/);
-      const out = [];
-      let inFence = false;
-      let fenceDelim = "";
-      for (let i = 0;i < lines.length; i++) {
-        const line = lines[i];
-        const trimmed = line.trim();
-        const fenceMatch = trimmed.match(/^(\`\`\`+|\~\~\~+)(.*)$/);
-        if (fenceMatch) {
-          const delim = fenceMatch[1];
-          if (!inFence) {
-            inFence = true;
-            fenceDelim = delim;
-          } else if (delim.startsWith(fenceDelim[0]) && delim.length >= fenceDelim.length) {
-            inFence = false;
-            fenceDelim = "";
-          }
-          out.push(line);
-          continue;
-        }
-        if (inFence) {
-          out.push(line);
-          continue;
-        }
-        if (/^(-{3,}|={3,}|_{3,})$/.test(trimmed)) {
-          out.push("* * *");
-          continue;
-        }
-        if (trimmed === "*" || trimmed === "-") {
-          out.push("\\" + trimmed);
-          continue;
-        }
-        const enumMatch = trimmed.match(/^(?:[-*+]\s+)?(([0-9]{1,3})|([A-Z]{1,2}))\)\s+(.+)$/);
-        if (enumMatch) {
-          out.push(`* **${enumMatch[1]}) ${enumMatch[4].trim()}**`);
-          out.push("");
-          continue;
-        }
-        out.push(line);
-      }
-      return out.join(`
-`).replace(/\n{3,}/g, `
-
-`).trim();
-    }
-    const LOCAL_FILE_ANNOTATION_TYPES = new Set(["LocalFile"]);
-    function normalizeUploadedFilenameCandidate(value) {
-      const s = String(value || "").trim();
-      if (!s)
-        return "";
-      if (s.length > 180)
-        return "";
-      if (/^https?:\/\//i.test(s))
-        return "";
-      if (/[<>\n\r\t]/.test(s))
-        return "";
-      if (/[/\\]/.test(s))
-        return "";
-      if (!/\.(pdf|docx?|xlsx?|csv|zip(?:\.txt)?|txt|md|json|png|jpe?g|gif|pptx?|py|js)$/i.test(s)) {
-        return "";
-      }
-      return s;
-    }
-    function pushUniqueUploadedFilename(outMap, file, score, order) {
-      const normalized = normalizeUploadedFilenameCandidate(file);
-      if (!normalized) {
-        return;
-      }
-      const key = normalized.toLowerCase();
-      const prev = outMap.get(key);
-      if (!prev || score < prev.score || score === prev.score && order < prev.order) {
-        outMap.set(key, { file: normalized, score, order });
-      }
-    }
-    function tryParseLooseJsonFromString(raw) {
-      if (typeof raw !== "string")
-        return null;
-      const trimmed = raw.trim();
-      if (!trimmed)
-        return null;
-      const fence = trimmed.match(/```json\s*([\s\S]*?)```/i);
-      const candidate = fence ? fence[1].trim() : trimmed;
-      if (candidate.startsWith("{") || candidate.startsWith("[")) {
-        try {
-          return JSON.parse(candidate);
-        } catch (_) {}
-      }
-      const idxObj = candidate.indexOf("{");
-      const idxArr = candidate.indexOf("[");
-      let idx = -1;
-      if (idxObj >= 0 && idxArr >= 0)
-        idx = Math.min(idxObj, idxArr);
-      else
-        idx = Math.max(idxObj, idxArr);
-      if (idx >= 0) {
-        try {
-          return JSON.parse(candidate.slice(idx).trim());
-        } catch (_) {}
-      }
-      return null;
-    }
-    function collectUploadedFilenameCandidatesFromParsed(value, outMap, score, orderBase = 0) {
-      if (value == null) {
-        return;
-      }
-      if (typeof value === "string") {
-        pushUniqueUploadedFilename(outMap, value, score, orderBase);
-        return;
-      }
-      if (Array.isArray(value)) {
-        for (let i = 0;i < value.length; i++) {
-          collectUploadedFilenameCandidatesFromParsed(value[i], outMap, score, orderBase + i / 100);
-        }
-        return;
-      }
-      if (typeof value === "object") {
-        if (typeof value.fileName === "string") {
-          pushUniqueUploadedFilename(outMap, value.fileName, score, orderBase);
-        }
-        if (typeof value.annotatedFileName === "string") {
-          pushUniqueUploadedFilename(outMap, value.annotatedFileName, score, orderBase + 0.0001);
-        }
-        if (typeof value.text === "string" && typeof value.type === "string" && /file/i.test(value.type)) {
-          pushUniqueUploadedFilename(outMap, value.text, score, orderBase + 0.0002);
-        }
-        if (Array.isArray(value.files)) {
-          collectUploadedFilenameCandidatesFromParsed(value.files, outMap, score, orderBase + 0.001);
-        }
-        if (Array.isArray(value.messageAnnotations)) {
-          collectUploadedFilenameCandidatesFromParsed(value.messageAnnotations, outMap, score, orderBase + 0.002);
-        }
-        if (Array.isArray(value.children)) {
-          collectUploadedFilenameCandidatesFromParsed(value.children, outMap, score, orderBase + 0.003);
-        }
-      }
-    }
-    function isAttachmentCarrierMessage(msg) {
-      if (!msg)
-        return false;
-      const author = msg.author || "";
-      if (author !== "user" && author !== "FileUpload App")
-        return false;
-      if (msg.filesAndLinksContextMetadata)
-        return true;
-      if (Array.isArray(msg.messageAnnotations) && msg.messageAnnotations.length)
-        return true;
-      return false;
-    }
-    function attachmentFilenamePriority(msg) {
-      if (msg?.filesAndLinksContextMetadata?.files)
-        return 0;
-      if (msg?.author === "system" && msg?.messageType === "InternalAttachedContentInfo" && Array.isArray(msg?.messageAnnotations)) {
-        return 1;
-      }
-      if (msg?.author === "FileUpload App")
-        return 2;
-      if (msg?.author === "Attached Content App")
-        return 3;
-      return 4;
-    }
-    function collectUploadedFilenameCandidatesFromAnnotations(annotations, outMap, score, orderBase = 0) {
-      if (!Array.isArray(annotations)) {
-        return;
-      }
-      for (let i = 0;i < annotations.length; i++) {
-        const ann = annotations[i];
-        const type = ann?.messageAnnotationType || ann?.annotationType || ann?.type || "";
-        const source = ann?.messageAnnotationSource || ann?.source || "";
-        const isLocalFile = LOCAL_FILE_ANNOTATION_TYPES.has(type) || /LocalFile/i.test(type) || /UserAnnotated/i.test(source);
-        if (!isLocalFile) {
-          continue;
-        }
-        pushUniqueUploadedFilename(outMap, ann?.text || ann?.fileName || ann?.annotatedFileName || "", score, orderBase + i / 100);
-      }
-    }
-    function collectUploadedFilenameCandidatesFromMetadata(metadata, outMap, score, orderBase = 0) {
-      if (!metadata) {
-        return;
-      }
-      const files = Array.isArray(metadata?.files) ? metadata.files : [];
-      for (let i = 0;i < files.length; i++) {
-        const file = files[i];
-        pushUniqueUploadedFilename(outMap, file?.fileName || "", score, orderBase + i / 100);
-        pushUniqueUploadedFilename(outMap, file?.annotatedFileName || "", score, orderBase + i / 100 + 0.0001);
-      }
-    }
-    function collectUploadedFilenameCandidatesFromAttachmentText(raw, outMap, score, orderBase = 0) {
-      const parsed = tryParseLooseJsonFromString(raw);
-      if (!parsed) {
-        return;
-      }
-      collectUploadedFilenameCandidatesFromParsed(parsed, outMap, score, orderBase);
-    }
-    function extractUploadedFilesFromTurn(items) {
-      const ranked = new Map;
-      for (let idx = 0;idx < (items || []).length; idx++) {
-        const msg = items[idx];
-        if (!isAttachmentCarrierMessage(msg)) {
-          continue;
-        }
-        const score = attachmentFilenamePriority(msg);
-        collectUploadedFilenameCandidatesFromMetadata(msg?.filesAndLinksContextMetadata, ranked, score, idx);
-        collectUploadedFilenameCandidatesFromAnnotations(msg?.messageAnnotations, ranked, score + 0.1, idx + 0.01);
-        if (msg?.author === "system" && msg?.messageType === "InternalAttachedContentInfo") {
-          collectUploadedFilenameCandidatesFromAttachmentText(msg?.text, ranked, score + 0.2, idx + 0.02);
-        }
-        if (msg?.author === "FileUpload App" || msg?.author === "Attached Content App") {
-          collectUploadedFilenameCandidatesFromAttachmentText(msg?.hiddenText, ranked, score + 0.3, idx + 0.03);
-        }
-      }
-      return Array.from(ranked.values()).sort((a, b) => a.score - b.score || a.order - b.order || a.file.localeCompare(b.file)).map((x) => x.file).slice(0, 6);
-    }
-    function groupContiguous(turns) {
-      return (turns || []).map((t) => ({ role: t.role, items: [t] }));
-    }
-    function spacer() {
-      return ADD_RULE_BETWEEN_BLOCKS ? `
-
-
----
-
-
-
-` : `
-
-
-
-`;
-    }
-    function ensureLeadingDetailsSeparation(text) {
-      const src = String(text || "").replace(/\r\n/g, `
-`).trim();
-      if (!src.startsWith("<details>")) {
-        return src;
-      }
-      const lines = src.split(`
-`);
-      let i = 0;
-      let consumedLeadingDetails = false;
-      while (i < lines.length) {
-        while (i < lines.length && !lines[i].trim()) {
-          i += 1;
-        }
-        if (lines[i]?.trim() !== "<details>") {
-          break;
-        }
-        const closeIdx = lines.findIndex((line, idx) => idx > i && line.trim() === "</details>");
-        if (closeIdx < 0) {
-          return src;
-        }
-        consumedLeadingDetails = true;
-        i = closeIdx + 1;
-      }
-      if (!consumedLeadingDetails || i >= lines.length) {
-        return src;
-      }
-      const before = lines.slice(0, i).join(`
-`).trimEnd();
-      const after = lines.slice(i).join(`
-`).trimStart();
-      if (!after) {
-        return before;
-      }
-      return `${before}
-
-
-${after}`;
-    }
-    function renderGroup(group) {
-      const role = group.role;
-      const textParts = [];
-      const seenText = new Set;
-      for (const item of group.items || []) {
-        const raw = (item?.text || "").replace(/\r\n/g, `
-`).trim();
-        if (!raw) {
-          continue;
-        }
-        const key = normalizeTextForCompare(raw);
-        if (!key || seenText.has(key)) {
-          continue;
-        }
-        seenText.add(key);
-        textParts.push(raw);
-      }
-      const combinedText = textParts.join(`
-
-`);
-      const uploadedFiles = uniqBy(group.items?.[0]?.uploadedFiles || [], (x) => x).slice(0, 6);
-      const heading = role === "User" ? "\uD83D\uDC64 USER" : role === "Copilot" ? "\uD83E\uDD16 COPILOT" : String(role).toUpperCase();
-      const meta = buildTurnMeta(group.items?.[0] || { role });
-      const lines = [];
-      if (role === "User") {
-        lines.push("");
-        lines.push("");
-        lines.push(`# ${heading}`);
-        if (meta)
-          lines.push(normalizeCopilotBodyMarkdown(meta));
-        if (combinedText) {
-          lines.push('<div align="right" style="text-align:right">');
-          lines.push(`<pre style="white-space:pre-wrap; font-size:14px; margin:0 0 0 auto; max-width:40%; text-align:left; background:#2a2a45; padding:8px 12px; border-radius:12px;">${escapeHtml(combinedText)}</pre>`);
-          lines.push("</div>");
-        }
-        if (uploadedFiles.length) {
-          lines.push('<div align="right" style="text-align:right; margin-top:6px;">');
-          lines.push(`<pre style="white-space:pre-wrap; font-size:13px; margin:0 0 0 auto; max-width:40%; text-align:left; background:#20364d; padding:8px 12px; border-radius:12px;">${escapeHtml(uploadedFiles.join(`
-`))}</pre>`);
-          lines.push("</div>");
-        }
-        lines.push("");
-        return lines.join(`
-`);
-      }
-      lines.push(`# ${heading}`);
-      if (meta)
-        lines.push(meta);
-      lines.push("");
-      lines.push(combinedText || "");
-      const textForDedupe = combinedText || "";
-      const textHasUrl = (u) => u && textForDedupe.includes(u);
-      const images = uniqBy(group.items.flatMap((x) => x.images || []), (i) => i.url).filter((i) => !textHasUrl(i.url));
-      const citations = uniqBy(group.items.flatMap((x) => x.citations || []), (c) => c.url).filter((c) => !textHasUrl(c.url));
-      const additionalSourceAttributions = uniqBy(group.items.flatMap((x) => x.additionalSourceAttributions || []), sourceAttributionKey).filter((s) => !textHasUrl(s.url));
-      const queries = uniqBy(group.items.flatMap((x) => x.queries || []), (q) => normalizeQueryCandidate(q).toLowerCase()).filter(Boolean);
-      const links = uniqBy(group.items.flatMap((x) => x.links || []), (l) => l.url).filter((l) => !textHasUrl(l.url));
-      if (images.length) {
-        lines.push("");
-        lines.push("**Images:**");
-        for (const img of images) {
-          lines.push(`![${img.alt || "image"}](${img.url})`);
-        }
-      }
-      const searchProvenance = renderSearchProvenanceDetails({
-        queries,
-        citations,
-        additionalSourceAttributions,
-        searchPlugins: uniqBy(group.items.flatMap((x) => x.searchPlugins || []), (p) => p.name)
-      });
-      if (searchProvenance) {
-        lines.push("", searchProvenance);
-      }
-      if (links.length) {
-        const citeUrls = new Set(citations.map((x) => x.url));
-        const extras = links.filter((x) => !citeUrls.has(x.url));
-        if (extras.length) {
-          lines.push("");
-          lines.push("**Links (from cards / metadata):**");
-          for (const l of extras)
-            lines.push(`- [${l.title || l.url}](${l.url})`);
-        }
-      }
-      lines.push("");
-      return lines.join(`
-`);
-    }
-    function normalizeTextForCompare(s) {
-      return String(s || "").replace(/\r\n/g, `
-`).trim().toLowerCase();
-    }
-    function richTextInlineToMarkdown(inline) {
-      if (!inline)
-        return "";
-      let text = "";
-      if (typeof inline === "string")
-        text = inline;
-      else if (typeof inline.text === "string")
-        text = inline.text;
-      if (!text)
-        return "";
-      const alreadyWrapped = /^\*\*.*\*\*$/.test(text) || /^\*.*\*$/.test(text);
-      if (!alreadyWrapped) {
-        if (inline.weight === "Bolder" || inline.bold === true) {
-          text = `**${text}**`;
-        }
-        if (inline.italic === true)
-          text = `*${text}*`;
-      }
-      return text;
-    }
-    function adaptiveBodyNodeToMarkdown(node, depth = 0) {
-      if (depth > 30 || node === null || typeof node !== "object")
-        return "";
-      if (Array.isArray(node))
-        return node.map((child) => adaptiveBodyNodeToMarkdown(child, depth + 1)).filter(Boolean).join(`
-
-`);
-      if (node.type === "TextBlock" || node.type === "TextRun")
-        return typeof node.text === "string" ? node.text : "";
-      if (node.type === "RichTextBlock")
-        return (node.inlines || []).map(richTextInlineToMarkdown).join("");
-      if (node.type === "FactSet" && Array.isArray(node.facts)) {
-        return node.facts.map((fact) => String(fact.title || "") + ": " + String(fact.value || "")).join(`
-`);
-      }
-      if (node.type === "Image" && isHttpUrl(node.url)) {
-        return "[Image: " + String(node.altText || node.title || "image") + "](" + node.url + ")";
-      }
-      const parts = [];
-      if (typeof node.text === "string")
-        parts.push(node.text);
-      for (const key of ["body", "items", "columns", "rows", "cells"]) {
-        if (Array.isArray(node[key])) {
-          const text = adaptiveBodyNodeToMarkdown(node[key], depth + 1);
-          if (text)
-            parts.push(text);
-        }
-      }
-      return parts.join(`
-
-`);
-    }
-    function extractAdaptiveCardsMarkdown(cards) {
-      const parts = [];
-      for (const card of cards || []) {
-        const body = Array.isArray(card?.body) ? card.body : [];
-        for (const node of body) {
-          const text = adaptiveBodyNodeToMarkdown(node).trim();
-          if (text)
-            parts.push(text);
-        }
-      }
-      return parts.join(`
-
-`).trim();
-    }
-    function sourceAttributionUrl(s) {
-      return s?.seeMoreUrl || s?.url || s?.href || "";
-    }
-    function sourceAttributionTitle(s) {
-      return s?.providerDisplayName || s?.displayName || s?.title || sourceAttributionUrl(s);
-    }
-    function sourceAttributionIsExplicitlyUncited(s) {
-      if (!s || !Object.prototype.hasOwnProperty.call(s, "isCitedInResponse")) {
-        return false;
-      }
-      return String(s.isCitedInResponse).trim().toLowerCase() === "false";
-    }
-    function sourceAttributionIsCitedOrUnspecified(s) {
-      return !sourceAttributionIsExplicitlyUncited(s);
-    }
-    function sourceAttributionSearchQuery(s) {
-      return s?.searchQuery || s?.query || "";
-    }
-    function sourceAttributionKey(s) {
-      return [
-        sourceAttributionUrl(s),
-        sourceAttributionSearchQuery(s),
-        sourceAttributionTitle(s)
-      ].join("\x01").toLowerCase();
-    }
-    function sourceAttributionsToCitations(msg) {
-      const items = [];
-      for (const source of Array.isArray(msg?.sourceAttributions) ? msg.sourceAttributions : []) {
-        const url = sourceAttributionUrl(source);
-        if (isHttpUrl(url) && sourceAttributionIsCitedOrUnspecified(source)) {
-          items.push({ title: sourceAttributionTitle(source), url });
-        }
-      }
-      if (msg?.references && typeof msg.references === "object") {
-        for (const [key, ref] of Object.entries(msg.references)) {
-          if (!ref || typeof ref !== "object")
-            continue;
-          const url = ref.targetLink || ref.url || ref.sourceUrl;
-          if (!isHttpUrl(url))
-            continue;
-          let metadata = ref.displayData?.content;
-          if (typeof metadata === "string") {
-            try {
-              metadata = JSON.parse(metadata);
-            } catch {
-              metadata = {};
-            }
-          }
-          const title = metadata?.Title || metadata?.title || ref.title || ref.name || url;
-          items.push({ title: key + ": " + title, url });
-        }
-      }
-      return uniqBy(items, (item) => item.url);
-    }
-    function sourceAttributionsToAdditionalItems(items, citations) {
-      const citedUrls = new Set((citations || []).map((c) => c.url).filter(Boolean));
-      const out = [];
-      for (const msg of items || []) {
-        for (const s of msg?.sourceAttributions || []) {
-          const url = sourceAttributionUrl(s);
-          if (!isHttpUrl(url)) {
-            continue;
-          }
-          if (!sourceAttributionIsExplicitlyUncited(s) && citedUrls.has(url)) {
-            continue;
-          }
-          out.push({
-            title: sourceAttributionTitle(s),
-            url,
-            provider: s?.providerDisplayName || s?.displayName || "",
-            searchQuery: sourceAttributionSearchQuery(s),
-            cited: sourceAttributionIsExplicitlyUncited(s) ? "false" : "unspecified"
-          });
-        }
-      }
-      return uniqBy(out, sourceAttributionKey);
-    }
-    function renderAdditionalSourceAttributionsDetails(attributions) {
-      const items = uniqBy(attributions || [], sourceAttributionKey).filter((s) => isHttpUrl(s.url));
-      if (!items.length) {
-        return "";
-      }
-      const lines = [
-        "<details>",
-        `<summary>Additional source attributions (${items.length})</summary>`,
-        ""
-      ];
-      for (const s of items) {
-        const title = s.title || s.url;
-        const domain = domainFromUrl(s.url);
-        const bits = [];
-        if (domain) {
-          bits.push(domain);
-        }
-        if (s.cited) {
-          bits.push(`cited: ${s.cited}`);
-        }
-        if (s.searchQuery) {
-          bits.push(`query: ${s.searchQuery}`);
-        }
-        lines.push(`- [${title}](${s.url})${bits.length ? ` — ${bits.join(" · ")}` : ""}`);
-      }
-      lines.push("", "</details>");
-      return lines.join(`
-`);
-    }
-    function searchPluginMessagesToSummaries(items) {
-      const counts = new Map;
-      for (const msg of items || []) {
-        if (!isSearchProvenancePluginMessage(msg)) {
-          continue;
-        }
-        const name = pluginDisplayName(msg.pluginInfo);
-        const key = name.toLowerCase();
-        const existing = counts.get(key) || { name, count: 0 };
-        existing.count += 1;
-        counts.set(key, existing);
-      }
-      return Array.from(counts.values());
-    }
-    function renderSearchProvenanceDetails(input) {
-      const queries = uniqBy(input?.queries || [], (q) => normalizeQueryCandidate(q).toLowerCase()).filter(Boolean);
-      const citedSources = uniqBy(input?.citations || [], (c) => c.url).filter((c) => isHttpUrl(c.url)).map((c) => ({ ...c, provenanceType: "cited" }));
-      const additionalSources = uniqBy(input?.additionalSourceAttributions || [], sourceAttributionKey).filter((s) => isHttpUrl(s.url)).map((s) => ({ ...s, provenanceType: s.cited === "false" ? "search-only" : "uncited" }));
-      const sourceMap = new Map;
-      for (const s of additionalSources) {
-        sourceMap.set(s.url, s);
-      }
-      for (const s of citedSources) {
-        sourceMap.set(s.url, { ...sourceMap.get(s.url) || {}, ...s, provenanceType: "cited" });
-      }
-      const sources = Array.from(sourceMap.values());
-      const searchPlugins = (input?.searchPlugins || []).filter((p) => p && p.name);
-      if (!queries.length && !sources.length && !searchPlugins.length) {
-        return "";
-      }
-      const summaryBits = [];
-      if (sources.length) {
-        summaryBits.push(`${sources.length} ${sources.length === 1 ? "source" : "sources"}`);
-      }
-      if (queries.length) {
-        summaryBits.push(`${queries.length} ${queries.length === 1 ? "query" : "queries"}`);
-      }
-      if (searchPlugins.length) {
-        summaryBits.push(`${searchPlugins.length} ${searchPlugins.length === 1 ? "plugin" : "plugins"}`);
-      }
-      const lines = [
-        "<details>",
-        `<summary>Search provenance (${summaryBits.join(", ")})</summary>`,
-        ""
-      ];
-      if (queries.length) {
-        lines.push("**Queries:**", "");
-        for (const q of queries) {
-          lines.push(`- ${q}`);
-        }
-        lines.push("");
-      }
-      if (sources.length) {
-        lines.push("**Sources:**", "");
-        for (const s of sources) {
-          const title = s.title || s.url;
-          const domain = domainFromUrl(s.url);
-          const bits = [];
-          bits.push(s.provenanceType === "cited" ? "cited" : s.provenanceType || "uncited");
-          if (domain) {
-            bits.push(domain);
-          }
-          if (s.searchQuery) {
-            bits.push(`query: ${s.searchQuery}`);
-          }
-          lines.push(`- [${title}](${s.url})${bits.length ? ` — ${bits.join(" · ")}` : ""}`);
-        }
-        lines.push("");
-      }
-      if (searchPlugins.length) {
-        lines.push("**Web-search plugin activity:**", "");
-        for (const p of searchPlugins) {
-          lines.push(`- ${p.name}${p.count > 1 ? ` — ${p.count} records` : ""}`);
-        }
-        lines.push("");
-      }
-      lines.push("</details>");
-      return lines.join(`
-`).replace(/\n{3,}/g, `
-
-`).trim();
-    }
-    function pluginDisplayName(info) {
-      const id = info?.id || "";
-      const source = info?.source || "";
-      if (id && source) {
-        return `${id} (${source})`;
-      }
-      return id || source || "Plugin";
-    }
-    function pluginFootnoteForMessage(msg) {
-      const info = msg?.pluginInfo || {};
-      const id = info.id;
-      const source = info.source;
-      const version = info.version;
-      if (!id && !source && !version) {
-        return "";
-      }
-      const bits = [];
-      if (id) {
-        bits.push(`Plugin: ${id}`);
-      }
-      if (source) {
-        bits.push(`source: ${source}`);
-      }
-      if (version) {
-        bits.push(`v${version}`);
-      }
-      return `_<sub>${bits.join(" · ")}</sub>_`;
-    }
-    function canonicalPluginId(msgOrInfo) {
-      const info = msgOrInfo?.pluginInfo || msgOrInfo || {};
-      return String(info.id || "").toLowerCase();
-    }
-    function isPyexecPluginMessage(msg) {
-      return canonicalPluginId(msg) === "pyexec";
-    }
-    function isUpdateMemoryPluginMessage(msg) {
-      return canonicalPluginId(msg) === "updatememory";
-    }
-    function isFileUploadPluginMessage(msg) {
-      const id = canonicalPluginId(msg);
-      return id === "flux_fileupload_longfile_mapreduce_plugin" || id === "flux_fileupload_fetch_plugin" || id.includes("fileupload");
-    }
-    function isClickUrlPluginMessage(msg) {
-      return canonicalPluginId(msg) === "clickurl";
-    }
-    function isMultiBingWebSearchPluginMessage(msg) {
-      return canonicalPluginId(msg) === "multibingwebsearch";
-    }
-    function isMarkdownHiddenTextOnlyPluginMessage(msg) {
-      return isClickUrlPluginMessage(msg) || isMultiBingWebSearchPluginMessage(msg);
-    }
-    function isSearchProvenancePluginMessage(msg) {
-      return isClickUrlPluginMessage(msg) || isMultiBingWebSearchPluginMessage(msg);
-    }
-    function isPythonCodeInterpreterPluginMessage(msg) {
-      return canonicalPluginId(msg) === "pythoncodeinterpreter";
-    }
-    const CLASSIFIED_GENERIC_PLUGIN_IDS = new Set([
-      "updatetextdoc"
-    ]);
-    function hasPluginInfo(msg) {
-      return Boolean(msg?.pluginInfo && (msg.pluginInfo.id || msg.pluginInfo.source));
-    }
-    function isClassifiedPluginMessage(msg) {
-      if (!hasPluginInfo(msg)) {
-        return false;
-      }
-      if (isPyexecPluginMessage(msg) || isUpdateMemoryPluginMessage(msg) || isFileUploadPluginMessage(msg) || isSearchProvenancePluginMessage(msg) || isPythonCodeInterpreterPluginMessage(msg)) {
-        return true;
-      }
-      return CLASSIFIED_GENERIC_PLUGIN_IDS.has(canonicalPluginId(msg));
-    }
-    function isUnclassifiedPluginMessage(msg) {
-      return hasPluginInfo(msg) && !isClassifiedPluginMessage(msg);
-    }
-    function pluginEvidenceFullText(value) {
-      if (value == null) {
-        return "";
-      }
-      const raw = typeof value === "string" ? value : JSON.stringify(value, null, 2);
-      return String(raw || "").replace(/\r\n/g, `
-`).trim();
-    }
-    function wrapPluginEvidenceLines(value, maxLen = 120) {
-      const raw = String(value || "");
-      return raw.split(/\r?\n/).map((line) => {
-        if (line.length <= maxLen) {
-          return line;
-        }
-        const chunks = [];
-        let rest = line;
-        while (rest.length > maxLen) {
-          let cut = Math.max(rest.lastIndexOf(", ", maxLen), rest.lastIndexOf("; ", maxLen), rest.lastIndexOf(" ", maxLen));
-          if (cut < Math.floor(maxLen * 0.55)) {
-            cut = maxLen;
-          }
-          chunks.push(rest.slice(0, cut + 1).trimEnd());
-          rest = rest.slice(cut + 1).trimStart();
-        }
-        if (rest) {
-          chunks.push(rest);
-        }
-        return chunks.join(`
-`);
-      }).join(`
-`);
-    }
-    function tryParsePluginJsonValue(text) {
-      const raw = String(text || "").trim();
-      if (!raw) {
-        return { ok: false, value: null };
-      }
-      try {
-        const parsed = JSON.parse(raw);
-        if (typeof parsed === "string") {
-          const inner = parsed.trim();
-          if (inner && (inner.startsWith("{") || inner.startsWith("["))) {
-            try {
-              return { ok: true, value: JSON.parse(inner) };
-            } catch {
-              return { ok: true, value: parsed };
-            }
-          }
-        }
-        return { ok: true, value: parsed };
-      } catch {
-        return { ok: false, value: null };
-      }
-    }
-    function normalizePluginJsonStringFields(value, depth = 0) {
-      if (depth > 4) {
-        return value;
-      }
-      if (typeof value === "string") {
-        const trimmed = value.trim();
-        if (!trimmed || !(trimmed.startsWith("{") || trimmed.startsWith("["))) {
-          return value;
-        }
-        try {
-          return normalizePluginJsonStringFields(JSON.parse(trimmed), depth + 1);
-        } catch {
-          return value;
-        }
-      }
-      if (Array.isArray(value)) {
-        return value.map((item) => normalizePluginJsonStringFields(item, depth + 1));
-      }
-      if (value && typeof value === "object") {
-        const out = {};
-        for (const [key, item] of Object.entries(value)) {
-          out[key] = normalizePluginJsonStringFields(item, depth + 1);
-        }
-        return out;
-      }
-      return value;
-    }
-    function prettyJsonForPluginEvidence(rawJson) {
-      const parsed = tryParsePluginJsonValue(rawJson);
-      if (!parsed.ok) {
-        return "";
-      }
-      return JSON.stringify(normalizePluginJsonStringFields(parsed.value), null, 2);
-    }
-    function prettyPrintJsonFencesInPluginMarkdown(raw) {
-      let changed = false;
-      const rendered = String(raw || "").replace(/```json\s*\n([\s\S]*?)\n```/gi, (match, body) => {
-        const pretty = prettyJsonForPluginEvidence(body);
-        if (!pretty) {
-          return match;
-        }
-        changed = true;
-        return renderFencedBlock(pretty, "json");
-      });
-      return changed ? rendered : "";
-    }
-    function readBalancedJsonCandidate(text, start) {
-      const stack = [];
-      let inString = false;
-      let escaped = false;
-      for (let i = start;i < text.length; i += 1) {
-        const ch = text[i];
-        if (inString) {
-          if (escaped) {
-            escaped = false;
-          } else if (ch === "\\") {
-            escaped = true;
-          } else if (ch === '"') {
-            inString = false;
-          }
-          continue;
-        }
-        if (ch === '"') {
-          inString = true;
-          continue;
-        }
-        if (ch === "{" || ch === "[") {
-          stack.push(ch);
-          continue;
-        }
-        if (ch === "}" || ch === "]") {
-          const expected = ch === "}" ? "{" : "[";
-          if (stack.pop() !== expected) {
-            return "";
-          }
-          if (!stack.length) {
-            return text.slice(start, i + 1);
-          }
-        }
-      }
+  class DocumentError extends Error {
+    constructor(code, message) {
+      super(message);
+      this.name = "DocumentError";
+      this.code = code;
+    }
+  }
+  var text = (value, field) => {
+    if (typeof value !== "string")
+      throw new DocumentError("INVALID_DOCUMENT", `${field} must be text.`);
+    return value;
+  };
+  function remoteUrl(value) {
+    if (typeof value !== "string" || !value)
+      return "";
+    try {
+      const url = new URL(value);
+      return ["https:", "http:"].includes(url.protocol) && !url.username && !url.password ? url.href : "";
+    } catch {
       return "";
     }
-    function wrapperLooksTrivialJsonShell(text, candidate) {
-      const wrapper = String(text || "").replace(candidate, "").replace(/```(?:json|javascript|js)?/gi, "").replace(/`/g, "").replace(/\b(json|result|output|response|data|payload|content)\s*:/gi, "").replace(/^[\s>*#\-:]+|[\s>*#\-:]+$/g, "").trim();
-      return wrapper.length <= 80;
+  }
+  function parseBlock(block) {
+    if (!object(block))
+      throw new DocumentError("INVALID_BLOCK", "A content block must be an object.");
+    switch (block.type) {
+      case "markdown":
+      case "thinking":
+        return { type: block.type, text: text(block.text, "Block text") };
+      case "code":
+        return { type: "code", text: text(block.text, "Code"), language: typeof block.language === "string" ? block.language.replace(/[^a-z0-9_+-]/gi, "").slice(0, 60) : "" };
+      case "math":
+        return { type: "math", text: text(block.text, "Math"), display: block.display === true };
+      case "image":
+      case "attachment": {
+        const url = remoteUrl(block.url);
+        if (!url)
+          throw new DocumentError("INVALID_ASSET_URL", "An asset needs an HTTP(S) URL.");
+        return block.type === "image" ? { type: "image", url, alt: String(block.alt || "Image") } : { type: "attachment", url, name: String(block.name || "Attachment"), mimeType: String(block.mimeType || "") };
+      }
+      case "sources":
+        if (!Array.isArray(block.items))
+          throw new DocumentError("INVALID_SOURCES", "Source items must be an array.");
+        return { type: "sources", items: block.items.map((item) => {
+          const url = remoteUrl(item?.url);
+          if (!url)
+            throw new DocumentError("INVALID_SOURCE_URL", "A citation needs an HTTP(S) URL.");
+          return { title: String(item.title || url), url };
+        }) };
+      default:
+        throw new DocumentError("UNSUPPORTED_BLOCK", `Unsupported content block: ${String(block.type)}`);
     }
-    function tryExtractJsonFromMarkdownishText(text) {
-      const raw = String(text || "").trim();
-      const candidates = [];
-      for (let i = 0;i < raw.length; i += 1) {
-        if (raw[i] === "{" || raw[i] === "[") {
-          const candidate = readBalancedJsonCandidate(raw, i);
-          if (candidate) {
-            candidates.push(candidate);
-          }
-        }
-      }
-      candidates.sort((a, b) => b.length - a.length);
-      for (const candidate of candidates) {
-        if (!wrapperLooksTrivialJsonShell(raw, candidate)) {
-          continue;
-        }
-        const parsed = tryParsePluginJsonValue(candidate);
-        if (parsed.ok) {
-          return parsed;
-        }
-      }
-      return { ok: false, value: null };
+  }
+  function parseDocument(input) {
+    if (!object(input) || input.format !== "isc4-chat-document" || input.schemaVersion !== 1) {
+      throw new DocumentError("UNSUPPORTED_DOCUMENT", "Expected ISC4 document schema version 1.");
     }
-    function pluginEvidencePrettyJson(value) {
-      const raw = pluginEvidenceFullText(value);
-      const direct = tryParsePluginJsonValue(raw);
-      if (direct.ok) {
-        return JSON.stringify(normalizePluginJsonStringFields(direct.value), null, 2);
-      }
-      const wrapped = tryExtractJsonFromMarkdownishText(raw);
-      if (wrapped.ok) {
-        return JSON.stringify(normalizePluginJsonStringFields(wrapped.value), null, 2);
-      }
-      return "";
+    if (!Array.isArray(input.messages) || !input.messages.length || input.messages.length > 1e4) {
+      throw new DocumentError("INVALID_MESSAGES", "A document needs between 1 and 10,000 messages.");
     }
-    function pluginEvidenceDisplayBlock(value, mode = "auto") {
-      const raw = pluginEvidenceFullText(value);
-      if (!raw) {
-        return "";
-      }
-      if (mode === "python") {
-        return renderFencedBlock(raw, "python");
-      }
-      if (mode === "wrapped-text") {
-        return renderFencedBlock(wrapPluginEvidenceLines(raw), "text");
-      }
-      const prettyFencedMarkdown = prettyPrintJsonFencesInPluginMarkdown(raw);
-      if (prettyFencedMarkdown) {
-        return prettyFencedMarkdown;
-      }
-      const prettyJson = pluginEvidencePrettyJson(raw);
-      if (prettyJson) {
-        return renderFencedBlock(prettyJson, "json");
-      }
-      if (mode === "markdown") {
-        return raw;
-      }
-      return renderFencedBlock(raw, "text");
-    }
-    function appendPluginEvidence(lines, label, value, mode = "auto") {
-      const block = pluginEvidenceDisplayBlock(value, mode);
-      if (block) {
-        lines.push(`  - ${label}:`);
-        lines.push(indentMarkdown(block, "    "));
-      }
-    }
-    function appendPluginAuxiliaryEvidence(lines, msg) {
-      if (!msg) {
-        return;
-      }
-      appendPluginEvidence(lines, "filesAndLinksContextMetadata", msg.filesAndLinksContextMetadata, "auto");
-      appendPluginEvidence(lines, "messageAnnotations", msg.messageAnnotations, "auto");
-    }
-    function sameToolRunScope(a, b) {
-      if (!a || !b) {
-        return false;
-      }
-      return String(a.requestId || "") === String(b.requestId || "") && String(a.turnCount ?? "") === String(b.turnCount ?? "");
-    }
-    function pyexecMatchesToolRun(pyexecMsg, toolRunMsg, code) {
-      if (!isPyexecPluginMessage(pyexecMsg) || !sameToolRunScope(pyexecMsg, toolRunMsg)) {
-        return false;
-      }
-      const wanted = normalizeTextForCompare(code || "");
-      if (!wanted) {
-        return true;
-      }
-      const hidden = normalizeTextForCompare(pyexecMsg?.hiddenText || "");
-      if (hidden && hidden === wanted) {
-        return true;
-      }
-      const evidence = normalizeTextForCompare(`${pyexecMsg?.text || ""}
-${pyexecMsg?.invocation || ""}`);
-      return Boolean(evidence && evidence.includes(wanted.slice(0, 120)));
-    }
-    function pyexecPluginFootnoteForToolRun(toolRunMsg, allItems, code) {
-      const matches = uniqBy((allItems || []).filter((msg) => pyexecMatchesToolRun(msg, toolRunMsg, code)), pluginCarrierKey);
-      if (!matches.length) {
-        return "";
-      }
-      const pluginName = pluginDisplayName(matches[0].pluginInfo);
-      const recordWord = matches.length === 1 ? "record" : "records";
-      return `_<sub>Plugin usage: ${pluginName} · ${matches.length} ${recordWord}</sub>_`;
-    }
-    function appendPluginFootnote(rendered, msg) {
-      const body = rendered || "";
-      const footnote = pluginFootnoteForMessage(msg);
-      if (!body || !footnote) {
-        return body;
-      }
-      return `${body}
-
-${footnote}`;
-    }
-    function pluginCarrierKey(msg) {
-      return [
-        msg?.messageId || "",
-        msg?.requestId || "",
-        msg?.turnCount ?? "",
-        msg?.createdAt || msg?.timestamp || "",
-        msg?.pluginInfo?.id || "",
-        msg?.messageType || "",
-        msg?.contentOrigin || ""
-      ].join("|");
-    }
-    function fallbackToolRunMessages(items) {
-      const generated = (items || []).filter((m) => m.author === "bot" && m.messageType === "GeneratedCode").slice(-1)[0];
-      const internal = (items || []).filter((m) => m.author === "bot" && m.messageType === "Internal").slice(-1)[0];
-      return [generated, internal].filter(Boolean);
-    }
-    function renderPluginMessageEvidence(msg, renderedSet) {
-      const info = msg?.pluginInfo || {};
-      const status = renderedSet?.has(msg) ? "rendered inline" : "not otherwise rendered";
-      const bits = [
-        `**${pluginDisplayName(info)}**`,
-        `status: ${status}`,
-        `messageType: ${msg?.messageType || "<missing>"}`,
-        `contentOrigin: ${msg?.contentOrigin || "<missing>"}`
-      ];
-      if (info.version) {
-        bits.push(`pluginVersion: ${info.version}`);
-      }
-      if (msg?.createdAt || msg?.timestamp) {
-        bits.push(`createdAt: ${msg.createdAt || msg.timestamp}`);
-      }
-      const lines = [`- ${bits.join(" · ")}`];
-      if (isFileUploadPluginMessage(msg)) {
-        appendPluginEvidence(lines, "text", msg?.text, "auto");
-        return lines.join(`
-`);
-      }
-      if (isMarkdownHiddenTextOnlyPluginMessage(msg)) {
-        appendPluginEvidence(lines, "hiddenText", msg?.hiddenText, "markdown");
-        appendPluginAuxiliaryEvidence(lines, msg);
-        return lines.join(`
-`);
-      }
-      if (isPythonCodeInterpreterPluginMessage(msg)) {
-        appendPluginEvidence(lines, "invocation", msg?.invocation, "wrapped-text");
-        appendPluginEvidence(lines, "hiddenText", msg?.hiddenText, "python");
-        appendPluginAuxiliaryEvidence(lines, msg);
-        return lines.join(`
-`);
-      }
-      if (isUpdateMemoryPluginMessage(msg)) {
-        appendPluginEvidence(lines, "text", msg?.text, "auto");
-        appendPluginAuxiliaryEvidence(lines, msg);
-        return lines.join(`
-`);
-      }
-      appendPluginEvidence(lines, "invocation", msg?.invocation, "auto");
-      appendPluginEvidence(lines, "text", msg?.text, "auto");
-      appendPluginAuxiliaryEvidence(lines, msg);
-      return lines.join(`
-`);
-    }
-    function isLongFileMapReduceProgressMessage(msg) {
-      const id = canonicalPluginId(msg);
-      const mt = String(msg?.messageType || "");
-      const co = String(msg?.contentOrigin || "");
-      const text = typeof msg?.text === "string" ? msg.text.trim() : "";
-      if (id !== "flux_fileupload_longfile_mapreduce_plugin" || !text) {
-        return false;
-      }
-      return mt === "InternalLoaderMessage" && co === "summarize-long-file-progress" || co === "summarize-file" || mt === "Internal";
-    }
-    function isLongFileMapReduceStatusOnlyMessage(msg) {
-      const text = typeof msg?.text === "string" ? msg.text.trim() : "";
-      return text === "Analyzing the file:";
-    }
-    function longFileMapReduceFileName(msg) {
-      const fileCandidates = [];
-      const addCandidate = (value) => {
-        const text = String(value || "").trim();
-        if (text) {
-          fileCandidates.push(text);
-        }
-      };
-      for (const file of msg?.filesAndLinksContextMetadata?.files || []) {
-        addCandidate(file?.fileName || file?.annotatedFileName || file?.name || file?.text);
-      }
-      for (const annotation of msg?.messageAnnotations || []) {
-        addCandidate(annotation?.text || annotation?.fileName || annotation?.annotatedFileName);
-      }
-      for (const value of [msg?.text, msg?.hiddenText]) {
-        const raw = String(value || "").trim();
-        if (!raw) {
-          continue;
-        }
-        try {
-          const parsed = JSON.parse(raw);
-          addCandidate(parsed?.fileName || parsed?.FileName || parsed?.filename || parsed?.name);
-        } catch {}
-      }
-      return fileCandidates.find((name) => /\.(?:md|txt|json|zip|csv|xlsx?|docx?|pptx?|pdf)(?:\.txt)?$/i.test(name)) || fileCandidates[0] || "";
-    }
-    function renderLongFileMapReduceProgressDetails(messages) {
-      const msgList = Array.isArray(messages) ? messages : [messages];
-      const fileNames = uniqBy(msgList.map(longFileMapReduceFileName).filter(Boolean), (x) => x);
-      if (!fileNames.length && msgList.every(isLongFileMapReduceStatusOnlyMessage)) {
-        return "";
-      }
-      const footnotes = uniqBy(msgList.map(pluginFootnoteForMessage).filter(Boolean), (x) => x);
-      const lines = ["<details>", "<summary>Analyzing the file:</summary>", ""];
-      if (fileNames.length) {
-        for (const fileName of fileNames) {
-          lines.push(`- ${escapeMarkdown(fileName)}`);
-        }
-      } else {
-        lines.push("- File analysis in progress");
-      }
-      for (const footnote of footnotes) {
-        lines.push("", footnote);
-      }
-      lines.push("</details>");
-      return lines.join(`
-`);
-    }
-    function renderLongFileMapReduceProgressSections(items) {
-      const progressMessages = (items || []).filter(isLongFileMapReduceProgressMessage);
-      const evidenceMessages = progressMessages.filter((msg) => !isLongFileMapReduceStatusOnlyMessage(msg));
-      const selected = evidenceMessages.length ? evidenceMessages : progressMessages;
-      const rendered = renderLongFileMapReduceProgressDetails(selected);
-      return rendered ? [{ msgs: selected, msg: selected[0], rendered }] : [];
-    }
-    function renderPluginProvenanceSection(items, renderedSet) {
-      const pluginMessages = uniqBy((items || []).filter((m) => m?.pluginInfo && (m.pluginInfo.id || m.pluginInfo.source) && isClassifiedPluginMessage(m) && !isPyexecPluginMessage(m) && !isSearchProvenancePluginMessage(m) && !isFetchFileMessage(m) && !isLongFileMapReduceProgressMessage(m)), pluginCarrierKey);
-      if (!pluginMessages.length) {
-        return "";
-      }
-      const renderedCount = pluginMessages.filter((m) => renderedSet?.has(m)).length;
-      const orphanCount = pluginMessages.length - renderedCount;
-      const pluginNames = uniqBy(pluginMessages.map((m) => pluginDisplayName(m.pluginInfo)), (x) => x).slice(0, 4).join(", ");
-      const headerBits = [`Plugin usage (${pluginMessages.length})`];
-      if (orphanCount) {
-        headerBits.push(`${orphanCount} internal/orphaned`);
-      }
-      if (pluginNames) {
-        headerBits.push(pluginNames);
-      }
-      const lines = [
-        "<details>",
-        `<summary>${escapeHtml(`Plugin usage (${pluginMessages.length})`)}</summary>`,
-        ""
-      ];
-      lines.push(`**${headerBits.join(" — ")}**`, "");
-      for (const msg of pluginMessages) {
-        lines.push(renderPluginMessageEvidence(msg, renderedSet), "");
-      }
-      lines.push("</details>");
-      return lines.join(`
-`).replace(/\n{3,}/g, `
-
-`).trim();
-    }
-    function normalizeQueryCandidate(query) {
-      const q = String(query || "").replace(/\s+/g, " ").trim();
-      if (!q || q.length > 500) {
-        return "";
-      }
-      return q;
-    }
-    function pushUniqueQuery(out, query) {
-      const q = normalizeQueryCandidate(query);
-      if (!q) {
-        return;
-      }
-      const key = q.toLowerCase();
-      if (!out.has(key)) {
-        out.set(key, q);
-      }
-    }
-    function tryParseJsonValue(value) {
-      if (value == null) {
-        return null;
-      }
-      if (typeof value !== "string") {
-        return value;
-      }
-      const trimmed = value.trim();
-      if (!trimmed) {
-        return null;
-      }
-      try {
-        return JSON.parse(trimmed);
-      } catch {
-        return null;
-      }
-    }
-    function collectSearchQueriesFromInvocation(invocation, out) {
-      const values = Array.isArray(invocation) ? invocation : [invocation];
-      for (const raw of values) {
-        const parsed = tryParseJsonValue(raw);
-        if (!parsed || typeof parsed !== "object") {
-          continue;
-        }
-        const fn = parsed.function || parsed;
-        if (fn?.name && fn.name !== "search_web") {
-          continue;
-        }
-        const args = tryParseJsonValue(fn?.arguments) || fn?.arguments;
-        if (Array.isArray(args?.queries)) {
-          for (const q of args.queries) {
-            pushUniqueQuery(out, q);
-          }
-        }
-      }
-    }
-    function collectSearchQueriesFromPayloadText(text, out) {
-      const parsed = tryParseJsonValue(text);
-      if (Array.isArray(parsed)) {
-        for (const item of parsed) {
-          if (item?.query) {
-            pushUniqueQuery(out, item.query);
-          }
-        }
-        return;
-      }
-      if (parsed?.query) {
-        pushUniqueQuery(out, parsed.query);
-      }
-    }
-    function extractSearchQueriesFromMessage(msg) {
-      const out = new Map;
-      if (!msg || msg.messageType !== "InternalSearchResult") {
-        return [];
-      }
-      collectSearchQueriesFromPayloadText(msg.text, out);
-      collectSearchQueriesFromInvocation(msg.invocation, out);
-      return Array.from(out.values());
-    }
-    function extractSearchQueriesFromItems(items) {
-      const out = new Map;
-      for (const msg of items || []) {
-        for (const q of extractSearchQueriesFromMessage(msg)) {
-          pushUniqueQuery(out, q);
-        }
-      }
-      return Array.from(out.values());
-    }
-    function renderQueriesDetails(queries) {
-      const items = uniqBy(queries || [], (q) => normalizeQueryCandidate(q).toLowerCase()).filter(Boolean);
-      if (!items.length) {
-        return "";
-      }
-      const lines = [
-        "<details>",
-        `<summary>Queries (${items.length})</summary>`,
-        ""
-      ];
-      for (const q of items) {
-        lines.push(`- ${q}`);
-      }
-      lines.push("", "</details>");
-      return lines.join(`
-`);
-    }
-    const KNOWN_CONTEXT_AUTHORS = new Set([
-      "system",
-      "FileUpload App",
-      "Attached Content App"
-    ]);
-    function isUnclassifiedContextMessage(msg) {
-      return !!(msg && msg.messageType === "Context" && !KNOWN_CONTEXT_AUTHORS.has(msg.author || ""));
-    }
-    function renderUnclassifiedContextSection(items) {
-      if (!settings.includeUnclassifiedRecords) {
-        return "";
-      }
-      if (!(items || []).length) {
-        return "";
-      }
-      return [
-        "<details>",
-        `<summary>Unclassified content (${items.length})</summary>`,
-        "",
-        renderFencedBlock(JSON.stringify(items, null, 2), "json"),
-        "</details>"
-      ].join(`
-`);
-    }
-    function hasUnknownRecordEvidence(msg) {
-      if (!msg) {
-        return false;
-      }
-      if (typeof msg.text === "string" && msg.text.trim()) {
-        return true;
-      }
-      if (typeof msg.hiddenText === "string" && msg.hiddenText.trim()) {
-        return true;
-      }
-      if (typeof msg.invocation === "string" && msg.invocation.trim()) {
-        return true;
-      }
-      if (Array.isArray(msg.adaptiveCards) && msg.adaptiveCards.length) {
-        return true;
-      }
-      if (Array.isArray(msg.sourceAttributions) && msg.sourceAttributions.length) {
-        return true;
-      }
-      if (msg.pluginInfo && (msg.pluginInfo.id || msg.pluginInfo.source)) {
-        return true;
-      }
-      if (msg.filesAndLinksContextMetadata) {
-        return true;
-      }
-      if (Array.isArray(msg.messageAnnotations) && msg.messageAnnotations.length) {
-        return true;
-      }
-      return false;
-    }
-    function isNoContentReturnedMessage(msg) {
-      const text = normalizeTextForCompare(msg?.text || "");
-      const hidden = normalizeTextForCompare(msg?.hiddenText || "");
-      return text === "no content returned" && (!hidden || hidden === "no content returned");
-    }
-    function isFetchFileMessage(msg) {
-      return String(msg?.contentOrigin || "").trim().toLowerCase() === "fetch-file";
-    }
-    function isKnownLowValueAttachmentContextMessage(msg) {
-      if (!msg) {
-        return false;
-      }
-      const mtKey = String(msg.messageType ?? "").trim().toLowerCase();
-      const coKey = String(msg.contentOrigin ?? "").trim().toLowerCase();
-      const authorKey = String(msg.author ?? "").trim().toLowerCase();
-      if (mtKey !== "context") {
-        return false;
-      }
-      if (coKey === "userattachedcontentcontext" || coKey === "fileupload-rewrite") {
-        return true;
-      }
-      if (authorKey === "attached content app" || authorKey === "fileupload app") {
-        return true;
-      }
-      return false;
-    }
-    function isKnownInternalAttachedContentInfoMessage(msg) {
-      if (!msg) {
-        return false;
-      }
-      const authorKey = String(msg.author ?? "").trim().toLowerCase();
-      const mtKey = String(msg.messageType ?? "").trim().toLowerCase();
-      const coKey = String(msg.contentOrigin ?? "").trim().toLowerCase();
-      return authorKey === "system" && mtKey === "internalattachedcontentinfo" && coKey === "deepleo";
-    }
-    function isKnownInternalCodeInterpreterMessage(msg) {
-      if (!msg) {
-        return false;
-      }
-      const authorKey = String(msg.author ?? "").trim().toLowerCase();
-      const mtKey = String(msg.messageType ?? "").trim().toLowerCase();
-      const coKey = String(msg.contentOrigin ?? "").trim().toLowerCase();
-      return authorKey === "bot" && mtKey === "internal" && coKey === "codeinterpreter";
-    }
-    function isKnownSystemAttachmentActionMessage(msg) {
-      if (!msg) {
-        return false;
-      }
-      const authorKey = String(msg.author ?? "").trim().toLowerCase();
-      const mtKey = String(msg.messageType ?? "").trim().toLowerCase();
-      const coKey = String(msg.contentOrigin ?? "").trim();
-      return authorKey === "system" && mtKey === "attachmentaction" && coKey === "";
-    }
-    function isKnownModelSelectorMessage(msg) {
-      const authorKey = String(msg?.author ?? "").trim().toLowerCase();
-      const mtKey = String(msg?.messageType ?? "").trim().toLowerCase();
-      const coKey = String(msg?.contentOrigin ?? "").trim().toLowerCase();
-      return authorKey === "system" && mtKey === "internal" && coKey === "modelselector";
-    }
-    function isKnownNoiseMessage(msg) {
-      if (!msg) {
-        return true;
-      }
-      const mt = String(msg.messageType ?? "").trim();
-      const co = String(msg.contentOrigin ?? "").trim();
-      const mtKey = mt.toLowerCase();
-      const coKey = co.toLowerCase();
-      const status = normalizeStatusToken(msg.text || "");
-      if (mt === "Suggestion" || mt === "InternalSuggestions" || mt === "RenderCardRequest" || mt === "GenerateContentQuery" || mt === "AdsQuery") {
-        return true;
-      }
-      if (mt === "MemoryUpdate" || mt === "InternalUserSummary") {
-        return true;
-      }
-      if (isFetchFileMessage(msg)) {
-        return true;
-      }
-      if (isKnownLowValueAttachmentContextMessage(msg)) {
-        return true;
-      }
-      if (isKnownInternalAttachedContentInfoMessage(msg)) {
-        return true;
-      }
-      if (isKnownInternalCodeInterpreterMessage(msg)) {
-        return true;
-      }
-      if (isKnownSystemAttachmentActionMessage(msg)) {
-        return true;
-      }
-      if (isKnownModelSelectorMessage(msg)) {
-        return true;
-      }
-      if (mtKey === "invokeaction" && coKey === "deepleo" && isNoContentReturnedMessage(msg)) {
-        return true;
-      }
-      if (mt === "Progress" && co !== "ChainOfThoughtSummary" && status !== "Coding and executing") {
-        return true;
-      }
-      if (mt === "InternalSearchResult" || mt === "InternalSearchQuery" || co === "citation-formatter") {
-        return true;
-      }
-      if (looksLikeRawSearchResultPayload(String(msg.text || msg.hiddenText || ""))) {
-        return true;
-      }
-      return false;
-    }
-    function unknownRecordSummary(msg) {
-      const author = msg?.author || "unknown-author";
-      const mt = msg?.messageType || "missing-messageType";
-      const co = msg?.contentOrigin || "missing-contentOrigin";
-      const plugin = hasPluginInfo(msg) ? pluginDisplayName(msg.pluginInfo) : "";
-      return plugin ? `${author} · ${mt} · ${co} · plugin: ${plugin}` : `${author} · ${mt} · ${co}`;
-    }
-    function renderUnknownRecordsSection(items, renderedSet) {
-      if (!settings.includeUnclassifiedRecords) {
-        return "";
-      }
-      const records = (items || []).filter((msg) => {
-        if (!msg || renderedSet.has(msg)) {
-          return false;
-        }
-        if (msg.author === "user") {
-          return false;
-        }
-        if (isUnclassifiedContextMessage(msg)) {
-          return false;
-        }
-        if (hasPluginInfo(msg) && isClassifiedPluginMessage(msg)) {
-          return false;
-        }
-        if (isKnownNoiseMessage(msg)) {
-          return false;
-        }
-        return hasUnknownRecordEvidence(msg);
-      });
-      if (!records.length) {
-        return "";
-      }
-      const lines = [
-        "<details>",
-        `<summary>Unclassified content (${records.length})</summary>`,
-        ""
-      ];
-      for (const msg of records) {
-        lines.push(`- ${unknownRecordSummary(msg)}`, "", renderFencedBlock(JSON.stringify(msg, null, 2), "json"), "");
-      }
-      lines.push("</details>");
-      return lines.join(`
-`).replace(/\n{3,}/g, `
-
-`).trim();
-    }
-    function renderHiddenTextDetails(hiddenText) {
-      if (!hiddenText)
-        return "";
-      return ["<details>", "<summary>hiddenText</summary>", "", renderFencedBlock(hiddenText, "text"), "</details>"].join(`
-`);
-    }
-    function shouldRenderHiddenText(msg, primary, hiddenText) {
-      if (!hiddenText)
-        return false;
-      if (hiddenTextLooksLikeSearchInvocation(hiddenText))
-        return false;
-      const mt = msg?.messageType ?? "";
-      if (mt === "GeneratedCode" || mt === "Internal" || mt === "InvokeAction")
-        return false;
-      const hidden = normalizeTextForCompare(hiddenText);
-      const visible = normalizeTextForCompare(primary);
-      if (!hidden)
-        return false;
-      if (hidden === visible)
-        return false;
-      return true;
-    }
-    function stripMarkdownCodeFence(text) {
-      if (!text)
-        return "";
-      return String(text).replace(/^```[a-zA-Z0-9_-]*\n?/, "").replace(/\n?```$/, "").trim();
-    }
-    function parseInternalExecutionPayload(msg) {
-      if (!msg)
-        return null;
-      const candidates = [msg?.text, msg?.hiddenText];
-      for (const candidate of candidates) {
-        if (!candidate || typeof candidate !== "string") {
-          continue;
-        }
-        try {
-          const parsed = JSON.parse(candidate);
-          if (parsed && typeof parsed === "object")
-            return parsed;
-        } catch {}
-      }
-      return null;
-    }
-    function renderToolRunFallback(items) {
-      const generated = items.filter((m) => m.author === "bot" && m.messageType === "GeneratedCode").slice(-1)[0];
-      const internal = items.filter((m) => m.author === "bot" && m.messageType === "Internal").slice(-1)[0];
-      if (!generated && !internal)
-        return "";
-      let code = "";
-      if (generated) {
-        const generatedCardText = extractAdaptiveCardsMarkdown(generated.adaptiveCards || []);
-        code = stripMarkdownCodeFence(generated.hiddenText || generatedCardText || generated.text || "");
-      }
-      const payload = parseInternalExecutionPayload(internal);
-      let status = "";
-      let output = "";
-      let error = "";
-      if (payload) {
-        status = payload.status || "";
-        output = payload.stdout || payload.result || "";
-        error = payload.stderr || "";
-        if (!code)
-          code = stripMarkdownCodeFence(payload.executedCode || "");
-      } else if (internal) {
-        const mapped = adaptiveBodyToFieldMap(internal.adaptiveCards || []).fields || {};
-        status = mapped.Status || "";
-        output = mapped.ExecutionOutput || "";
-        error = mapped.ExecutionError || "";
-        if (!code) {
-          code = stripMarkdownCodeFence(mapped.Content || internal.hiddenText || "");
-        }
-      }
-      if (!code && !output && !error)
-        return "";
-      const lines = [
-        "<details>",
-        `<summary>Tool run${status ? ` — ${status}` : " — fallback"}</summary>`,
-        ""
-      ];
-      if (code)
-        lines.push(renderFencedBlock(code, guessFenceLangFromText(code)), "");
-      if (status)
-        lines.push(`**Status:** ${status}`, "");
-      if (output)
-        lines.push(renderFencedBlock(output, "text"), "");
-      if (error)
-        lines.push(renderFencedBlock(error, "text"), "");
-      const pluginFootnote = pluginFootnoteForMessage(generated) || pluginFootnoteForMessage(internal);
-      if (pluginFootnote) {
-        lines.push(pluginFootnote, "");
-      }
-      lines.push("</details>");
-      return lines.join(`
-`).replace(/\n{3,}/g, `
-
-`).trim();
-    }
-    function isMainAnswerCandidate(msg) {
-      if (!msg || msg.author !== "bot")
-        return false;
-      if (isLongFileMapReduceProgressMessage(msg))
-        return false;
-      const mt = msg.messageType ?? "";
-      const co = msg.contentOrigin ?? "";
-      if (mt === "MemoryUpdate" || mt === "InternalUserSummary")
-        return false;
-      if (mt === "InternalSearchResult" || mt === "InternalSearchQuery" || co === "citation-formatter") {
-        return false;
-      }
-      if (mt === "GeneratedCode" || mt === "Internal" || mt === "InvokeAction") {
-        return false;
-      }
-      if (mt === "Suggestion" || mt === "RenderCardRequest" || mt === "GenerateContentQuery" || mt === "AdsQuery") {
-        return false;
-      }
-      if (mt === "Progress")
-        return false;
-      const cardText = extractAdaptiveCardsMarkdown(msg.adaptiveCards || []);
-      const visibleText = cardText || (typeof msg.text === "string" ? msg.text.trim() : "") || (typeof msg.hiddenText === "string" ? msg.hiddenText.trim() : "");
-      if (looksLikeRawSearchResultPayload(visibleText))
-        return false;
-      return !!(cardText || typeof msg.text === "string" && msg.text.trim() || msg.sourceAttributions && msg.sourceAttributions.length);
-    }
-    function extractMainAnswerPrimaryText(msg) {
-      let primary = extractAdaptiveCardsMarkdown(msg?.adaptiveCards || []);
-      if (!primary)
-        primary = typeof msg?.text === "string" ? msg.text.trim() : "";
-      if (!primary)
-        primary = typeof msg?.hiddenText === "string" ? msg.hiddenText.trim() : "";
-      primary = collapseRepeatedTrailingLinks(primary || "");
-      primary = dropNoContentReturned(primary || "");
-      primary = collapseDuplicateStatusLines(primary || "");
-      primary = formatReasoningSteps(primary || "");
-      primary = italicizeSystemishOutsideFences(primary || "");
-      primary = normalizeLatexDisplayMath(primary);
-      primary = normalizeInlineLatexMath(primary);
-      primary = repairSplitMarkdownHeadingContinuations(primary);
-      primary = normalizeMarkdownBlockBoundaries(primary);
-      primary = normalizeCopilotBodyMarkdown(primary);
-      primary = hardenNestedMarkdownFenceExamples(primary);
-      primary = promoteOuterMarkdownExampleFences(primary);
-      primary = closeShortFenceClosersBeforeMarkdownBoundaries(primary);
-      primary = improveDisplayMathSpacing(primary);
-      if (looksLikeRawSearchResultPayload(primary))
-        return "";
-      return primary || "";
-    }
-    function renderMainAnswerMessage(msg, primary) {
-      let rendered = primary || extractMainAnswerPrimaryText(msg);
-      const hidden = typeof msg?.hiddenText === "string" ? msg.hiddenText.trim() : "";
-      if (rendered && shouldRenderHiddenText(msg, rendered, hidden)) {
-        rendered += `
-
-${renderHiddenTextDetails(hidden)}`;
-      }
-      return appendPluginFootnote(rendered || "", msg);
-    }
-    function isFallbackMainAnswerCandidate(msg) {
-      if (!msg || msg.author !== "bot")
-        return false;
-      if (isLongFileMapReduceProgressMessage(msg))
-        return false;
-      const status = normalizeStatusToken(msg.text || "");
-      if (status === "No content returned" || status === "Coding and executing" || status === "Reviewing the data..." || status === "Thinking...") {
-        return false;
-      }
-      const mt = msg.messageType ?? "";
-      const co = msg.contentOrigin ?? "";
-      if (mt === "MemoryUpdate" || mt === "InternalUserSummary")
-        return false;
-      if (mt === "InternalSearchResult" || mt === "InternalSearchQuery" || co === "citation-formatter") {
-        return false;
-      }
-      if (mt === "GeneratedCode" || mt === "Internal" || mt === "InvokeAction") {
-        return false;
-      }
-      if (mt === "Suggestion" || mt === "RenderCardRequest" || mt === "GenerateContentQuery" || mt === "AdsQuery") {
-        return false;
-      }
-      if (mt === "Progress")
-        return false;
-      const cardText = extractAdaptiveCardsMarkdown(msg.adaptiveCards || []);
-      const visibleText = cardText || (typeof msg.text === "string" ? msg.text.trim() : "") || (typeof msg.hiddenText === "string" ? msg.hiddenText.trim() : "");
-      if (looksLikeRawSearchResultPayload(visibleText))
-        return false;
-      return !!(cardText || typeof msg.text === "string" && msg.text.trim());
-    }
-    function pickMainAnswerMessages(items) {
-      const primaryCandidates = (items || []).filter(isMainAnswerCandidate);
-      const candidates = primaryCandidates.length ? primaryCandidates : (items || []).filter(isFallbackMainAnswerCandidate);
-      const out = [];
-      const seen = new Set;
-      for (const msg of candidates) {
-        const primary = extractMainAnswerPrimaryText(msg);
-        const key = normalizeTextForCompare(primary).replace(/\s+/g, " ");
-        if (!key || seen.has(key)) {
-          continue;
-        }
-        seen.add(key);
-        const rendered = renderMainAnswerMessage(msg, primary);
-        if (rendered)
-          out.push({ msg, rendered });
-      }
-      return out;
-    }
-    function messageTimestampMs(msg) {
-      const raw = msg?.createdAt || msg?.timestamp || "";
-      const ms = raw ? new Date(raw).getTime() : Number.NaN;
-      return Number.isFinite(ms) ? ms : Number.MAX_SAFE_INTEGER;
-    }
-    function earliestMessageTimestampMs(messages) {
-      const values = (messages || []).map((msg) => messageTimestampMs(msg)).filter((ms) => Number.isFinite(ms));
-      return values.length ? Math.min(...values) : Number.MAX_SAFE_INTEGER;
-    }
-    function joinCopilotSections(sections) {
-      return (sections || []).join(`
-
-
-`).replace(/<\/details>\n+(?=(?!<details>)\S)/g, `</details>
-
-<br>
-
-`).trim();
-    }
-    function composeBotTurn(items) {
-      const reasoningItems = items.filter((m) => m.author === "bot" && m.messageType === "Progress" && m.contentOrigin === "ChainOfThoughtSummary");
-      const genericProgressItems = items.filter(isMeaningfulGenericProgressMessage);
-      const toolRunItems = items.filter(isCanonicalToolRunProgressMessage);
-      const mainAnswers = pickMainAnswerMessages(items);
-      const sections = [];
-      const processEntries = [];
-      const renderedSet = new Set;
-      const citations = uniqBy(items.flatMap((m) => sourceAttributionsToCitations(m)), (x) => x.url);
-      const additionalSourceAttributions = sourceAttributionsToAdditionalItems(items, citations);
-      const queries = extractSearchQueriesFromItems(items);
-      const searchPlugins = searchPluginMessagesToSummaries(items);
-      const addProcessEntry = (entry, msgs) => {
-        if (!entry || !entry.rendered) {
-          return;
-        }
-        processEntries.push({
-          ...entry,
-          sortAt: Number.isFinite(entry.sortAt) ? entry.sortAt : Number.MAX_SAFE_INTEGER
-        });
-        for (const msg of msgs || []) {
-          if (msg) {
-            renderedSet.add(msg);
-          }
-        }
-      };
-      const seenProgressText = new Set;
-      const addTextProgressEntry = (msg) => {
-        const rendered = normalizeReasoningText(msg?.text || "");
-        if (!rendered) {
-          return;
-        }
-        const key = rendered.toLowerCase();
-        if (seenProgressText.has(key)) {
-          renderedSet.add(msg);
-          return;
-        }
-        seenProgressText.add(key);
-        addProcessEntry({ kind: "text", rendered, sortAt: messageTimestampMs(msg) }, [msg]);
-      };
-      for (const msg of reasoningItems) {
-        addTextProgressEntry(msg);
-      }
-      for (const msg of genericProgressItems) {
-        addTextProgressEntry(msg);
-      }
-      const renderedToolRuns = toolRunItems.map((msg) => ({ msg, rendered: renderToolRunSection(msg, items) })).filter((x) => x.rendered);
-      if (renderedToolRuns.length) {
-        for (const toolRun of renderedToolRuns) {
-          addProcessEntry({ kind: "detail", rendered: toolRun.rendered, sortAt: messageTimestampMs(toolRun.msg) }, [toolRun.msg]);
-        }
-      } else {
-        const fallbackToolRun = renderToolRunFallback(items);
-        if (fallbackToolRun) {
-          const fallbackMsgs = fallbackToolRunMessages(items);
-          addProcessEntry({ kind: "detail", rendered: fallbackToolRun, sortAt: earliestMessageTimestampMs(fallbackMsgs) }, fallbackMsgs);
-        }
-      }
-      const loaderProgressSections = renderLongFileMapReduceProgressSections(items);
-      for (const loaderProgress of loaderProgressSections) {
-        const loaderMsgs = loaderProgress.msgs || [loaderProgress.msg];
-        addProcessEntry({ kind: "detail", rendered: loaderProgress.rendered, sortAt: earliestMessageTimestampMs(loaderMsgs) }, loaderMsgs);
-      }
-      const processTimeline = renderProcessTimelineSection(processEntries);
-      if (processTimeline) {
-        sections.push(processTimeline);
-      }
-      for (const answer of mainAnswers) {
-        if (answer.rendered) {
-          sections.push(answer.rendered);
-          renderedSet.add(answer.msg);
-        }
-      }
-      const pluginProvenance = renderPluginProvenanceSection(items, renderedSet);
-      if (pluginProvenance) {
-        sections.push(pluginProvenance);
-      }
-      const unknownRecords = renderUnknownRecordsSection(items, renderedSet);
-      if (unknownRecords) {
-        sections.push(unknownRecords);
-      }
-      if (!sections.length && !citations.length) {
-        return null;
-      }
+    const seen = new Set;
+    const messages = input.messages.map((message, index) => {
+      if (!object(message) || !roles.has(message.role) || !Array.isArray(message.blocks))
+        throw new DocumentError("INVALID_MESSAGE", `Invalid message ${index + 1}.`);
+      const id = text(message.id, "Message ID");
+      if (!id || seen.has(id))
+        throw new DocumentError("DUPLICATE_MESSAGE", "Message IDs must be nonempty and unique.");
+      seen.add(id);
       return {
-        role: "Copilot",
-        createdAt: mainAnswers[0]?.msg?.createdAt ?? items.find((m) => m.author === "bot")?.createdAt ?? null,
-        turnCount: items.find((m) => m.turnCount != null)?.turnCount ?? null,
-        sourceCount: citations.length,
-        text: joinCopilotSections(sections),
-        links: [],
-        images: [],
-        citations,
-        additionalSourceAttributions,
-        queries,
-        searchPlugins
+        id,
+        role: message.role,
+        model: String(message.model || ""),
+        createdAt: String(message.createdAt || ""),
+        blocks: message.blocks.map(parseBlock),
+        ...object(message.origin) ? { origin: clone(message.origin) } : {}
       };
+    });
+    const provider = text(input.provider, "Provider");
+    if (!/^[a-z0-9][a-z0-9-]{0,60}$/.test(provider))
+      throw new DocumentError("INVALID_PROVIDER", "Invalid provider identifier.");
+    const coverage = input.coverage;
+    if (!object(coverage) || !["visible-only", "api-response", "imported"].includes(coverage.messages) || coverage.history !== "unknown") {
+      throw new DocumentError("INVALID_COVERAGE", "Document coverage must state its capture scope without claiming account completeness.");
     }
-    function composeTurnAwareTurns(conversationJson) {
-      const messages = (conversationJson?.messages || []).filter((m) => !!m);
-      const ordered = messages.slice().sort((a, b) => {
-        const at = a.createdAt ? new Date(a.createdAt).getTime() : 0;
-        const bt = b.createdAt ? new Date(b.createdAt).getTime() : 0;
-        return at - bt;
-      });
-      const groups = new Map;
-      for (const msg of ordered) {
-        const key = msg.turnCount ?? `${msg.requestId || ""}:${msg.createdAt || msg.timestamp || Math.random()}`;
-        if (!groups.has(key))
-          groups.set(key, []);
-        groups.get(key).push(msg);
+    const id = text(input.id, "Document ID");
+    if (!id || id.length > 4096)
+      throw new DocumentError("INVALID_DOCUMENT_ID", "Invalid document ID.");
+    return {
+      format: "isc4-chat-document",
+      schemaVersion: 1,
+      id,
+      provider,
+      title: text(input.title, "Title") || "Untitled conversation",
+      url: remoteUrl(input.url),
+      capturedAt: String(input.capturedAt || new Date().toISOString()),
+      coverage: { ...coverage },
+      messages,
+      ...input.raw === undefined ? {} : { raw: clone(input.raw) },
+      ...Array.isArray(input.origins) ? { origins: clone(input.origins) } : {}
+    };
+  }
+  function documentFromLegacy(record, provider = "m365") {
+    const conversation = record.conversation;
+    const id = String(conversation.conversationId);
+    const used = new Set;
+    const messages = conversation.messages.map((message, index) => {
+      const role = roles.has(message.author) ? message.author : message.author === "bot" ? "assistant" : "unknown";
+      const blocks = [];
+      if (message.text)
+        blocks.push({ type: "markdown", text: String(message.text) });
+      if (message.hiddenText && message.hiddenText !== message.text)
+        blocks.push({ type: "thinking", text: String(message.hiddenText) });
+      const sources = new Map;
+      for (const source of [...message.sourceAttributions || [], ...message.citations || [], ...message.references || []]) {
+        const url = remoteUrl(source.url || source.seeMoreUrl || source.targetLink);
+        if (url)
+          sources.set(url, { title: String(source.title || source.name || source.displayName || url), url });
       }
-      const turns = [];
-      for (const items of groups.values()) {
-        const userItems = items.filter((m) => m.author === "user" && typeof m.text === "string" && m.text.trim());
-        const seen = new Set;
-        const parts = [];
-        for (const m of userItems) {
-          const t = m.text.replace(/\r\n/g, `
-`).trim();
-          const k = normalizeTextForCompare(t);
-          if (t && k && !seen.has(k)) {
-            seen.add(k);
-            parts.push(t);
-          }
-        }
-        const userText = parts.join(`
+      if (sources.size)
+        blocks.push({ type: "sources", items: [...sources.values()] });
+      for (const image of message.images || []) {
+        const url = remoteUrl(typeof image === "string" ? image : image.url || image.imageUrl);
+        if (url)
+          blocks.push({ type: "image", url, alt: typeof image === "string" ? "Image" : image.alt || image.title || "Image" });
+      }
+      for (const file of message.attachments || []) {
+        const url = remoteUrl(file.url || file.downloadUrl);
+        if (url)
+          blocks.push({ type: "attachment", url, name: file.name || "Attachment", mimeType: file.mimeType || "" });
+      }
+      const original = String(message.messageId || `message-${index + 1}`);
+      let messageId = original;
+      while (used.has(messageId))
+        messageId += "-duplicate";
+      used.add(messageId);
+      return { id: messageId, role, model: String(message.model || ""), createdAt: String(message.createdAt || ""), blocks };
+    });
+    return parseDocument({
+      format: "isc4-chat-document",
+      schemaVersion: 1,
+      id: `${provider}:${id}`,
+      provider,
+      title: conversation.chatName || "Imported conversation",
+      url: provider === "m365" ? `https://m365.cloud.microsoft/chat/conversation/${encodeURIComponent(id)}` : "",
+      capturedAt: record.provenance?.capturedAt || new Date().toISOString(),
+      coverage: { messages: "imported", history: "unknown" },
+      messages,
+      raw: record.raw
+    });
+  }
 
+  // src/export/markdown.js
+  var inlineText = (value) => String(value ?? "").replace(/[\r\n]+/g, " ").replace(/([\\`*_[\]<>#])/g, "\\$1");
+  function safeUrl(value, { relative = false } = {}) {
+    const text = String(value ?? "");
+    if (relative && /^assets\/[A-Za-z0-9_.-]+$/.test(text))
+      return text;
+    try {
+      const url = new URL(text);
+      return ["http:", "https:"].includes(url.protocol) && !url.username && !url.password ? url.href : "";
+    } catch {
+      return "";
+    }
+  }
+  function codeFence(text, language = "") {
+    const body = String(text ?? "");
+    let length = 3;
+    for (const match of body.matchAll(/`+/g))
+      length = Math.max(length, match[0].length + 1);
+    const fence = "`".repeat(length);
+    return `${fence}${String(language).replace(/[^\w+-]/g, "")}
+${body}
+${fence}`;
+  }
+  function contentMarkdown(value, { escapeTags = true } = {}) {
+    let fence = null;
+    const lines = String(value ?? "").replace(/\r\n?/g, `
+`).split(`
 `);
-        const uploadedFiles = extractUploadedFilesFromTurn(items);
-        const unclassifiedContextItems = items.filter(isUnclassifiedContextMessage);
-        if (userText || uploadedFiles.length) {
-          turns.push({
-            role: "User",
-            createdAt: userItems[0]?.createdAt || null,
-            turnCount: items[0]?.turnCount ?? null,
-            sourceCount: 0,
-            text: userText,
-            uploadedFiles,
-            links: [],
-            images: [],
-            citations: []
-          });
-        }
-        const unclassifiedContextSection = renderUnclassifiedContextSection(unclassifiedContextItems);
-        if (unclassifiedContextSection) {
-          turns.push({
-            role: "Context",
-            createdAt: unclassifiedContextItems[0]?.createdAt || null,
-            turnCount: items[0]?.turnCount ?? null,
-            sourceCount: 0,
-            text: unclassifiedContextSection,
-            uploadedFiles: [],
-            links: [],
-            images: [],
-            citations: [],
-            queries: []
-          });
-        }
-        const botTurn = composeBotTurn(items);
-        if (botTurn)
-          turns.push(botTurn);
+    const setext = (line) => /^ {0,3}(?:=+|-+)\s*$/.test(line) && !line.includes("|");
+    return lines.map((line, index) => {
+      const marker = line.match(/^ {0,3}(`{3,}|~{3,})/);
+      if (marker) {
+        if (!fence)
+          fence = marker[1];
+        else if (marker[1][0] === fence[0] && marker[1].length >= fence.length)
+          fence = null;
+        return line;
       }
-      return turns;
-    }
-    function metadataText(value, maxLength = 160) {
-      return String(value ?? "").replace(/[\r\n]+/g, " ").replace(/\s+/g, " ").trim().slice(0, maxLength);
-    }
-    function conversationTimestampIso(value) {
-      if (value === null || value === undefined || value === "") {
+      if (fence)
+        return line;
+      if (index > 0 && lines[index - 1].trim() && setext(line))
         return "";
-      }
-      const numeric = Number(value);
-      const normalized = Number.isFinite(numeric) ? numeric > 0 && numeric < 1000000000000 ? numeric * 1000 : numeric : value;
-      const date = new Date(normalized);
-      return Number.isNaN(date.getTime()) ? "" : date.toISOString();
-    }
-    function conversationSummaryMetadataLines(conversationJson) {
-      const lines = [];
-      const created = conversationTimestampIso(conversationJson?.createTimeUtc);
-      const updated = conversationTimestampIso(conversationJson?.updateTimeUtc);
-      if (created) {
-        lines.push(`- Created: ${created}`);
-      }
-      if (updated) {
-        lines.push(`- Updated: ${updated}`);
-      }
-      if (Array.isArray(conversationJson?.messages)) {
-        lines.push(`- RawMessageRecords: ${conversationJson.messages.length}`);
-      }
-      const tone = metadataText(conversationJson?.tone);
-      if (tone) {
-        lines.push(`- ModelTone: ${tone}`);
-      }
-      const pluginLabels = [];
-      const seenPlugins = new Set;
-      for (const plugin of conversationJson?.plugins || []) {
-        const id = metadataText(plugin?.id || plugin?.name);
-        const source = metadataText(plugin?.source);
-        if (!id) {
-          continue;
-        }
-        const label = source ? `${id} (${source})` : id;
-        if (!seenPlugins.has(label)) {
-          seenPlugins.add(label);
-          pluginLabels.push(label);
-        }
-      }
-      if (pluginLabels.length) {
-        lines.push(`- Plugins: ${pluginLabels.join(", ")}`);
-      }
-      const turnState = metadataText(conversationJson?.turnState);
-      if (turnState && turnState.toLowerCase() !== "completed") {
-        lines.push(`- TurnState: ${turnState}`);
-      }
-      return lines;
-    }
-    function toMarkdownCardFirst(conversationJson, exportedAt = new Date().toISOString()) {
-      const title = conversationJson?.chatName || "M365 Copilot Chat";
-      const exported = exportedAt;
-      const srcUrl = "https://m365.cloud.microsoft/chat/conversation/" + encodeURIComponent(conversationJson?.conversationId || "");
-      const turns = composeTurnAwareTurns(conversationJson);
-      const groups = groupContiguous(turns);
-      const lines = [];
-      lines.push(`# ${title}`);
-      lines.push("");
-      lines.push(`- Exported: ${exported}`);
-      lines.push(`- Source: ${srcUrl}`);
-      if (conversationJson?.conversationId)
-        lines.push(`- ConversationId: ${conversationJson.conversationId}`);
-      lines.push(...conversationSummaryMetadataLines(conversationJson));
-      lines.push(`- ExporterVersion: ${SCRIPT_VERSION}`);
-      lines.push("");
-      lines.push("---");
-      lines.push("");
-      for (let i = 0;i < groups.length; i++) {
-        if (i > 0)
-          lines.push(spacer());
-        lines.push(renderGroup(groups[i]));
-      }
-      const allCitations = groups.flatMap((g) => g.items || []).flatMap((x) => x.citations || []);
-      if (allCitations.length) {
-        lines.push("");
-        lines.push("<details>");
-        lines.push("<summary>Grounding / searches used</summary>");
-        lines.push("");
-        for (const c of allCitations)
-          lines.push(`- ${c.url || ""}`);
-        lines.push("</details>");
-      }
-      return dropNoContentReturned(lines.join(`
-`)).replace(/\n{6,}/g, `
+      if (line.trim() && index + 1 < lines.length && setext(lines[index + 1]))
+        return "### " + inlineText(line.trim());
+      const heading = line.replace(/^ {0,3}(#{1,6})\s+/, (_, hashes) => "#".repeat(Math.min(6, hashes.length + 2)) + " ");
+      return escapeTags ? heading.replace(/<(?=\/?[A-Za-z][A-Za-z0-9-]*(?:\s[^>]*|\s*\/?)>)/g, "&lt;") : heading;
+    }).join(`
+`);
+  }
+  function blockMarkdown(block) {
+    const link = (label, value, image = false) => {
+      const url = safeUrl(value, { relative: true });
+      return url ? `${image ? "!" : ""}[${inlineText(label)}](<${url.replace(/>/g, "%3E")}>)` : inlineText(label) + " [link omitted]";
+    };
+    switch (block.type) {
+      case "markdown":
+        return contentMarkdown(block.text);
+      case "thinking":
+        return `### Thinking
 
+${contentMarkdown(block.text)}`;
+      case "code":
+        return codeFence(block.text, block.language);
+      case "math":
+        return block.display === false ? `$${block.text}$` : `$$
+${block.text}
+$$`;
+      case "image":
+        return link(block.alt || "Image", block.url, true);
+      case "attachment":
+        return link(block.name || "Attachment", block.url);
+      case "sources":
+        return `### Sources
 
-
-`).trim() + `
-`;
+` + (block.items || []).map((item) => "- " + link(item.title || item.url, item.url)).join(`
+`);
+      default:
+        return "";
     }
-    function toRawJsonMarkdown(conversationJson, exportedAt = new Date().toISOString()) {
-      const title = conversationJson?.chatName || "M365 Copilot Chat";
-      const exported = exportedAt;
-      const srcUrl = "https://m365.cloud.microsoft/chat/conversation/" + encodeURIComponent(conversationJson?.conversationId || "");
-      const lines = [];
-      lines.push(`# ${title}`);
-      lines.push("");
-      lines.push(`- Exported: ${exported}`);
-      lines.push(`- Source: ${srcUrl}`);
-      if (conversationJson?.conversationId)
-        lines.push(`- ConversationId: ${conversationJson.conversationId}`);
-      lines.push(`- ExporterVersion: ${SCRIPT_VERSION}`);
-      lines.push("");
-      lines.push("---");
-      lines.push("");
-      lines.push(renderFencedBlock(JSON.stringify(conversationJson, null, 2), "json"));
-      return lines.join(`
+  }
+  function toMarkdown(doc, { includeThinking = false, includeMetadata = true } = {}) {
+    const parts = [`# ${inlineText(doc.title || "Conversation")}`];
+    if (includeMetadata) {
+      const source = safeUrl(doc.url);
+      parts.push([doc.provider && `Provider: ${inlineText(doc.provider)}`, source && `Source: <${source}>`, doc.capturedAt && `Captured: ${inlineText(doc.capturedAt)}`].filter(Boolean).join(`
+
+`));
+    }
+    for (const message of doc.messages) {
+      parts.push(`## ${inlineText(message.role || "unknown")}`);
+      if (includeMetadata)
+        parts.push([message.model && `Model: ${inlineText(message.model)}`, message.createdAt && `Time: ${inlineText(message.createdAt)}`].filter(Boolean).join(`
+
+`));
+      parts.push(...message.blocks.filter((block) => includeThinking || block.type !== "thinking").map(blockMarkdown));
+    }
+    return parts.filter(Boolean).join(`
+
 `) + `
 `;
-    }
-    return Object.freeze({ toMarkdown: toMarkdownCardFirst });
-  })();
+  }
 
   // src/report-core.js
   var ReportCore = (() => {
@@ -7000,20 +4398,7 @@ ${renderHiddenTextDetails(hidden)}`;
       status("Found " + allRows().length + " known IDs. Captured and visible IDs may represent only part of your history.");
     }
     function richMarkdown(record) {
-      try {
-        const conversation = {
-          ...record.conversation,
-          messages: record.conversation.messages.map((message) => ({
-            ...message,
-            author: message.author === "assistant" ? "bot" : message.author
-          }))
-        };
-        return LegacyMarkdown.toMarkdown(conversation);
-      } catch (error) {
-        return `<!-- Rich rendering failed; all-record Markdown follows. -->
-
-` + ArchiveCore.toMarkdown(record);
-      }
+      return toMarkdown(documentFromLegacy(record), { includeThinking: true, includeMetadata: true });
     }
     async function resolveRecord(row, refresh) {
       if (row.record)
@@ -7194,7 +4579,7 @@ ${renderHiddenTextDetails(hidden)}`;
         });
         const reportFiles = ReportCore.createFiles({ backup, entries, logs: core.getLogSnapshot(), run });
         files.push(...reportFiles.files);
-        files.push({ name: "README.txt", content: "M365 Copilot Exporter " + EXPORTER_VERSION + `
+        files.push({ name: "README.txt", content: "ISC4 Chat Exporter " + EXPORTER_VERSION + `
 
 ` + `Extract the complete ZIP, then open report.html. The review links to readable HTML, both Markdown views, raw JSON and logs.
 ` + `backup.json is the authoritative archive. It includes raw API payloads, export failures and completeness metadata.
@@ -7970,12 +5355,12 @@ ${renderHiddenTextDetails(hidden)}`;
         "@media(max-width:700px){.backdrop{padding:5px}.panel{padding:12px;max-height:98vh}.table-wrap .source-cell,.table-wrap .date-cell,.table-wrap th:nth-child(3),.table-wrap th:nth-child(4){display:none}.header h1{font-size:18px}.table-wrap{max-height:42vh}.delete-table-wrap table,.delete-table-wrap tbody{display:block}.delete-table-wrap thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.delete-table-wrap tr{display:grid;grid-template-columns:minmax(0,1fr) auto}.delete-table-wrap td{min-width:0;overflow-wrap:anywhere}.delete-table-wrap td:nth-child(3),.delete-table-wrap td:nth-child(4){grid-column:1/-1}.delete-table-wrap td:nth-child(2)::before{content:'Records: ';font-weight:600}.delete-table-wrap td:nth-child(4)::before{content:'Result: ';font-weight:600}.delete-table-wrap label{white-space:normal}.delete-panel button{min-height:44px}}"
       ].join(`
 `);
-      const opener = button("open-exporter", "Copilot Backup", () => open(), "float primary");
+      const opener = button("open-exporter", "ISC4 · M365 tools", () => open(), "float primary");
       panel = el("div", { class: "backdrop", hidden: true });
-      const box = el("section", { class: "panel", role: "dialog", "aria-modal": "true", "aria-label": "M365 Copilot Backup" });
+      const box = el("section", { class: "panel", role: "dialog", "aria-modal": "true", "aria-label": "ISC4 M365 history tools" });
       const header = el("div", { class: "header" });
       const title = el("div");
-      title.append(el("h1", {}, "M365 Copilot Backup"), el("span", { class: "version" }, "v" + EXPORTER_VERSION + " · Custom merge of 2.0.3 + 1.0.42"));
+      title.append(el("h1", {}, "ISC4 Chat Exporter"), el("span", { class: "version" }, "v" + EXPORTER_VERSION + " · M365 history tools · minh8356"));
       header.append(title, button("close-exporter", "Close", () => {
         if (deleteArea && !deleteArea.hidden) {
           closeDeleteReview();
@@ -8075,7 +5460,7 @@ ${renderHiddenTextDetails(hidden)}`;
       }));
       previewArea.append(previewToolbar, el("p", { id: "preview-note", class: "muted" }), el("pre", { id: "preview-content", tabindex: 0 }));
       discoveryArea = el("section", { id: "history-recovery", class: "notice", hidden: true });
-      box.append(header, notice, network, statusNode, discoveryArea, tabs, toolbar, tableWrap, actions, el("p", { class: "muted" }, "Review ZIP includes report.html, readable HTML pages, API logs, record statistics, backup.json, raw JSON and both Markdown views. Extract the whole ZIP before opening report.html. Attachments are references only."), deleteActions, importRow, progressRow, previewArea, el("div", { class: "footer" }, "Based on ganyuke's M365 Copilot Exporter and Tim Moss's Conversation Exporter (MIT). Export is read-only. Selected deletion uses review and two confirmations; prune uses one Accept without content review or backup. No chat messages are sent."));
+      box.append(header, notice, network, statusNode, discoveryArea, tabs, toolbar, tableWrap, actions, el("p", { class: "muted" }, "Review ZIP includes report.html, readable HTML pages, API logs, record statistics, backup.json, raw JSON and both Markdown views. Extract the whole ZIP before opening report.html. Attachments are references only."), deleteActions, importRow, progressRow, previewArea, el("div", { class: "footer" }, "ISC4 Chat Exporter · minh8356. Export is read-only. Selected deletion uses review and two confirmations; prune uses one Accept without content review or backup. Third-party notices are included in the distribution."));
       panel.append(box);
       (document.body || document.documentElement).append(root);
       shadow.getElementById("retry-failed").hidden = true;
@@ -8131,7 +5516,12 @@ ${renderHiddenTextDetails(hidden)}`;
   }
 
   // src/main.js
-  var core = CopilotCore.create(window);
-  core.installHooks();
-  installExportUI(core);
+  var existing = document.getElementById("m365ce-backup-root");
+  if (existing)
+    existing.shadowRoot?.getElementById("open-exporter")?.click();
+  else {
+    const core = CopilotCore.create(window);
+    core.installHooks();
+    installExportUI(core);
+  }
 })();

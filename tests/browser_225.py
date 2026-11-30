@@ -6,7 +6,7 @@
 """Release regression runner. All API requests and accounts are synthetic."""
 import os, json, traceback
 from browser_checks import (
-    Site, ListSite, OUT, cid, TID, expect, sync_playwright,
+    Site, ListSite, OUT, VERSION, cid, TID, expect, sync_playwright,
     case_96_stops_on_first_401,
     case_recheck_without_new_auth_makes_no_network_retry,
     case_read_retry_uses_new_cache_token,
@@ -189,7 +189,7 @@ if os.environ.get('CASE_START'):cases=cases[int(os.environ['CASE_START']):]
 if os.environ.get('CASE_LIMIT'):cases=cases[:int(os.environ['CASE_LIMIT'])]
 if not cases:
     raise SystemExit('No browser cases selected; refusing a successful empty run.')
-result_name = 'results-2.3.0.json' if len(cases) == release_case_count else 'results-focused.json'
+result_name = f'results-{VERSION}-m365.json' if len(cases) == release_case_count else 'results-focused.json'
 results=[]
 with sync_playwright() as p:
     launch_options = {'headless': True}

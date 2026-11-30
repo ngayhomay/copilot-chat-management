@@ -1,4 +1,4 @@
-name: Verify userscript
+name: Verify ISC4 migration
 
 on:
   push:
@@ -20,15 +20,23 @@ jobs:
           node-version: "22"
       - uses: astral-sh/setup-uv@v6
       - name: Build source modules
-        run: bun run build
-      - name: Syntax and logic
         run: |
-          node --check M365-Copilot-Exporter-2.3.0.user.js
-          node --test tests/*.test.cjs
+          bun install --frozen-lockfile
+          bun run build
       - name: Install synthetic-test browser
         run: uv run --with playwright==1.58.0 playwright install --with-deps chromium
+      - name: Syntax and logic
+        run: |
+          version=$(node -p "require('./package.json').version")
+          node --check "ISC4-Chat-Exporter-${version}.user.js"
+          git diff --exit-code -- "ISC4-Chat-Exporter-${version}.user.js" "ISC4-Chat-Exporter-${version}.txt"
+          node --test tests/*.test.cjs
+      - name: Release integrity regressions
+        run: uv run python -m unittest discover -s tests -p test_release.py
       - name: Browser workflows without live tenant
         run: uv run tests/browser_225.py
+      - name: MV3 extension workflow
+        run: uv run tests/extension_checks.py
       - name: Package and verify download artifacts
         run: uv run scripts/package-release.py
       - uses: actions/upload-artifact@v4
