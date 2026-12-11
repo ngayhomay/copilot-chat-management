@@ -230,6 +230,7 @@ export const CopilotCore = (() => {
     const accountGuards = new Map(), deleteAttempts = new Set(), deletedFromPage = new Set();
     const maxLogEntries = Math.max(100, Math.min(50000, Number(options.maxLogEntries) || 20000));
     let installed = false, identity = null, accountScope = null, fetchHook = null;
+    let resolvedIdentitySeen = false, identityUnavailable = false;
     let accountRevision = 0, logSequence = 0, droppedLogs = 0;
     let listProfile = "auto", comparingProfiles = false;
     const localListResults = new Map();
@@ -292,7 +293,9 @@ export const CopilotCore = (() => {
       accountGuards.clear(); deletedFromPage.clear();
       if (changed) {
         summaries.clear(); conversations.clear(); templates.clear(); captured.length = 0; localListResults.clear();
-        rejectedAuth.clear(); authEpoch++;
+        // A different active account is not proof that a rejected credential
+        // became valid. Quarantine survives account switches in this tab.
+        authEpoch++;
         diag.authState = "unknown"; diag.authRecoveryNeeded = false; diag.lastAuthOperation = null;
         audit.length = 0; droppedLogs = 0;
         addLog({ kind: "event", event: "account-change", outcome: "guards-invalidated" });
@@ -393,6 +396,32 @@ export const CopilotCore = (() => {
     function refreshIdentity() {
       identity = readIdentity();
       const key = identityKey(identity);
+      if (!key) {
+        if (resolvedIdentitySeen && !identityUnavailable) {
+          // Suspend once, before notifying observers: UI refreshes may call
+          // back into this function while the page identity is still missing.
+          identityUnavailable = true;
+          accountRevision++; authEpoch++;
+          accountGuards.clear(); deletedFromPage.clear();
+          summaries.clear(); conversations.clear(); templates.clear(); localListResults.clear();
+          diag.authState = "identity-unverified";
+          diag.lastErrorCode = diag.identityAmbiguous ? "AMBIGUOUS_ACCOUNT" : "ACCOUNT_UNVERIFIED";
+          addLog({kind: "event", event: "identity-unavailable", outcome: "guards-invalidated"});
+          emit({type: "account-change"});
+          emit({type: "summaries", chats: []});
+        }
+        return identity;
+      }
+      resolvedIdentitySeen = true;
+      if (identityUnavailable) {
+        identityUnavailable = false;
+        // Responses started while the identity was suspended also belong to
+        // the old context, even if the same account becomes visible again.
+        accountRevision++; authEpoch++;
+        accountGuards.clear();
+        diag.authState = diag.authRecoveryNeeded ? "authentication-required" : "unknown";
+        if (["ACCOUNT_UNVERIFIED", "AMBIGUOUS_ACCOUNT"].includes(diag.lastErrorCode)) diag.lastErrorCode = null;
+      }
       setAccountScope(key);
       return identity;
     }
@@ -459,6 +488,7 @@ export const CopilotCore = (() => {
       if (expiresAt !== null && expiresAt <= now() + 30_000) return null;
       const anchor = /^Oid:([^@]+)@([^@]+)$/i.exec(headers["x-anchormailbox"] || "");
       const active = refreshIdentity();
+      if (identityUnavailable || diag.identityAmbiguous) return null;
       const oid = cleanId(jwt?.oid || anchor?.[1] || headers["x-routingparameter-sessionkey"]);
       const tid = cleanId(jwt?.tid || anchor?.[2] || headers["x-tenant-id"]);
       if (jwt?.oid && anchor?.[1] && !same(jwt.oid, anchor[1])) return null;
@@ -472,7 +502,7 @@ export const CopilotCore = (() => {
       return result;
     }
 
-    function importBrowserSession() {
+    function browserSessionCandidate() {
       const active = refreshIdentity();
       if (diag.identityAmbiguous || !active || !identityKey(active)) {
         throw makeError("Open the intended signed-in M365 Copilot account first. Browser-session import requires a verified active account.", "ACCOUNT_UNVERIFIED");
@@ -523,8 +553,8 @@ export const CopilotCore = (() => {
         throw makeError("The captured session belongs to a different M365 Copilot account. Nothing was imported.", "BROWSER_SESSION_ACCOUNT_MISMATCH");
       }
       const capturedAt = Date.parse(profile.capturedAt || "");
-      if (!Number.isFinite(capturedAt) || capturedAt > now() + 30_000 || now() - capturedAt > opaqueMaxAgeMs) {
-        throw makeError("The captured M365 session is stale. Open the chat, send a message, then retry the import.", "BROWSER_SESSION_EXPIRED");
+      if (!Number.isFinite(capturedAt) || capturedAt > now() + 30_000 || now() - capturedAt >= opaqueMaxAgeMs) {
+        throw makeError("The captured M365 session is stale. Reload this signed-in M365 tab, open a Copilot chat to establish a fresh connection, then retry the import.", "BROWSER_SESSION_EXPIRED");
       }
 
       const token = profile.accessToken;
@@ -541,7 +571,7 @@ export const CopilotCore = (() => {
           throw makeError("The captured token has the wrong resource, account, or expiry for ISC4's M365 history requests.", "BROWSER_SESSION_TOKEN_REJECTED");
         }
       } else {
-        // A personal-account JWE has no client-verifiable audience, signature
+        // An encrypted JWE has no client-verifiable audience, signature
         // payload, identity, or expiry; accept only the fresh confirmed ChatHub
         // capture and the same oid/tenant as the signed-in page identity.
         let header;
@@ -561,15 +591,53 @@ export const CopilotCore = (() => {
       const candidate = {token, localAccountId: oid, tenantId: tid,
         userPrincipalName: typeof principal === "string" ? principal : null,
         headers: {}, source, expiresAt, seenAt: capturedAt};
-      if (!acceptAuth(candidate)) {
+      if (rejectedAuth.has(token)) {
         throw makeError("This M365 session was already rejected and cannot be reused. Capture a fresh Copilot session.", "BROWSER_SESSION_REJECTED");
       }
-      addLog({kind: "event", operation: "GetChats", event: "browser-session-imported", outcome: "in-memory-only", source});
-      return {source: candidate.source, expiresAt, accountVerified: true};
+      return candidate;
+    }
+
+    function browserSessionStatus() {
+      // Readiness performs the same independent validation as explicit import,
+      // but never accepts credentials, logs a profile, or makes a request.
+      try {
+        const candidate = browserSessionCandidate();
+        return {state: "ready", source: candidate.source === "browser-session-native" ? "native" : "companion"};
+      } catch (error) {
+        const states = {
+          ACCOUNT_UNVERIFIED: "account-unverified",
+          BROWSER_SESSION_ACCOUNT_MISMATCH: "account-mismatch",
+          BROWSER_SESSION_EXPIRED: "expired",
+          BROWSER_SESSION_REJECTED: "rejected",
+          BROWSER_SESSION_INVALID: "invalid",
+          BROWSER_SESSION_SCOPE_MISMATCH: "invalid",
+          BROWSER_SESSION_TOKEN_REJECTED: "invalid",
+          BROWSER_SESSION_UNAVAILABLE: "unavailable"
+        };
+        if (Object.hasOwn(states, error?.code)) return {state: states[error.code], code: error.code};
+        if (error?.code === "BROWSER_SESSION_MISSING") {
+          try {
+            const native = typeof env.__ISC4_M365_SESSION_STATUS__ === "function" ? env.__ISC4_M365_SESSION_STATUS__() : null;
+            // A ready hint without a validated candidate is never readiness.
+            if (["waiting", "expired", "unavailable"].includes(native?.state)) return {state: native.state};
+            return {state: typeof env.__ISC4_M365_SESSION__ === "function" ? "waiting" : "unavailable"};
+          } catch { /* Only a fixed state can leave the untrusted page boundary. */ }
+        }
+        return {state: "unavailable"};
+      }
+    }
+
+    function importBrowserSession() {
+      const candidate = browserSessionCandidate();
+      if (!acceptAuth(candidate)) {
+        throw makeError("The browser session or active account changed. Capture a fresh Copilot session and retry.", "BROWSER_SESSION_REJECTED");
+      }
+      addLog({kind: "event", operation: "GetChats", event: "browser-session-imported", outcome: "in-memory-only", source: candidate.source});
+      return {source: candidate.source, expiresAt: candidate.expiresAt, accountVerified: true};
     }
 
     function acceptAuth(candidate, {operation, hostRequest = false, startedEpoch = -1} = {}) {
-      if (!candidate) return false;
+      if (!candidate || identityUnavailable || diag.identityAmbiguous) return false;
       const rejected = rejectedAuth.get(candidate.token);
       if (rejected && (!hostRequest || startedEpoch < rejected.epoch)) return false;
       if (rejected) rejectedAuth.delete(candidate.token);
@@ -611,6 +679,7 @@ export const CopilotCore = (() => {
       const ep = endpoint(meta.url, env.location?.href);
       if (!ep || String(meta.method || "GET").toUpperCase() !== "GET") return;
       const auth = candidateFromCapture(meta.headers);
+      if (identityUnavailable || diag.identityAmbiguous || observation && meta.accountRevision !== accountRevision) return;
       // A successful response with account-mismatched auth must not contaminate the archive.
       if (meta.headers.authorization && !auth) return;
       const request = jsonParse(ep.url.searchParams.get("request") || "{}") || {};
@@ -692,9 +761,10 @@ export const CopilotCore = (() => {
       if (!endpoint(url, env.location?.href)) return null;
       const method = init?.method ?? input?.method ?? "GET";
       if (String(method).toUpperCase() !== "GET") return null;
+      refreshIdentity();
       // Fetch init.headers replaces Request headers, rather than merging them.
       const headers = safeHeaders(init?.headers !== undefined ? init.headers : input?.headers);
-      return { url, method, headers, authEpoch };
+      return { url, method, headers, authEpoch, accountRevision };
     }
 
     function logObservationFailure(meta, status, started, outcome, source, errorCode) {
@@ -756,7 +826,8 @@ export const CopilotCore = (() => {
         };
         const send = function () {
           const state = states.get(this);
-          const meta = state ? {...state, headers: {...state.headers}, authEpoch} : null;
+          if (state && endpoint(state.url, env.location?.href) && String(state.method).toUpperCase() === "GET") refreshIdentity();
+          const meta = state ? {...state, headers: {...state.headers}, authEpoch, accountRevision} : null;
           const started = now();
           let finished = false;
           if (meta && endpoint(meta.url, env.location?.href)) this.addEventListener("load", () => {
@@ -886,6 +957,10 @@ export const CopilotCore = (() => {
         diag.lastErrorCode = "AMBIGUOUS_ACCOUNT";
         throw makeError("The active account is ambiguous. Open a conversation in the intended Copilot account before retrying.", "AMBIGUOUS_ACCOUNT");
       }
+      if (identityUnavailable) {
+        diag.lastErrorCode = "ACCOUNT_UNVERIFIED";
+        throw makeError("The active Copilot account can no longer be verified. Open the intended signed-in account and start a new review before retrying.", "ACCOUNT_UNVERIFIED");
+      }
       const eligible = c => c.token !== authOptions.excludeToken && credentialUsable(c) && matchIdentity(c, active) &&
         (!expectedScope || identityKey(c) === expectedScope);
       const usable = captured.filter(eligible);
@@ -1002,7 +1077,6 @@ export const CopilotCore = (() => {
       const request = { conversationIdsToDelete: [conversationId], source: "officeweb", traceId: uuid() };
       const Controller = env.AbortController || globalThis.AbortController;
       const controller = new Controller();
-      const timeout = setTimer(() => controller.abort(), options.timeoutMs ?? 25_000);
       const started = now();
       let response, logged = false;
       const logAttempt = (outcome, errorCode) => {
@@ -1016,6 +1090,13 @@ export const CopilotCore = (() => {
       // Record before calling fetch: synchronous errors and lost responses may
       // still mean the request reached Microsoft. Never replay automatically.
       checkStop();
+      const active = refreshIdentity(), savedGuard = accountGuards.get(accountGuard);
+      if (identityUnavailable || diag.identityAmbiguous || !savedGuard || savedGuard.revision !== accountRevision ||
+          savedGuard.scope !== accountScope || identityKey(auth) !== savedGuard.scope ||
+          active && identityKey(active) !== savedGuard.scope) {
+        throw Object.assign(makeError("The signed-in account changed before deletion. Start a new review.", "ACCOUNT_CHANGED"), {postSent: false});
+      }
+      const timeout = setTimer(() => controller.abort(), options.timeoutMs ?? 25_000);
       deleteAttempts.add(attemptKey);
       try {
         response = await nativeFetch(`${BASE}/DeleteConversation`, {
@@ -1452,6 +1533,7 @@ export const CopilotCore = (() => {
       discoverDOM,
       getAuth,
       importBrowserSession,
+      browserSessionStatus,
       getAccountGuard,
       assertAccountGuard,
       canAttemptDelete,
@@ -1460,7 +1542,7 @@ export const CopilotCore = (() => {
       fetchConversation,
       addLog,
       getLogSnapshot,
-      diagnostics() { return { ...diag, listProfile, effectiveListProfile: activeListProfile(), installed, capturedAuthCount: captured.filter(credentialUsable).length, rejectedAuthCount: rejectedAuth.size, opaqueTokenMaxAgeMs: opaqueMaxAgeMs, knownConversations: summaries.size, cachedConversations: conversations.size, activeIdentityResolved: !!identity, logEntries: audit.length, droppedLogEntries: droppedLogs, accountRevision }; },
+      diagnostics() { const browserSession = browserSessionStatus(); return { ...diag, browserSession, listProfile, effectiveListProfile: activeListProfile(), installed, capturedAuthCount: identityUnavailable || diag.identityAmbiguous ? 0 : captured.filter(credentialUsable).length, rejectedAuthCount: rejectedAuth.size, opaqueTokenMaxAgeMs: opaqueMaxAgeMs, knownConversations: summaries.size, cachedConversations: conversations.size, activeIdentityResolved: !!identity, logEntries: audit.length, droppedLogEntries: droppedLogs, accountRevision }; },
       dispose() { for (const restore of restoreHooks.splice(0).reverse()) restore(); installed = false; diag.hooksFetch = false; diag.hooksXhr = false; captured.length = 0; rejectedAuth.clear(); accountGuards.clear(); localListResults.clear(); listeners.clear(); }
     };
   }

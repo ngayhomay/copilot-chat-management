@@ -1,15 +1,15 @@
-ISC4 Chat Exporter 3.1.3
+ISC4 Chat Exporter 3.1.4
 Chủ sản phẩm: minh8356. GitHub: ngayhomay.
 
 CÀI BẢN CHÍNH
 Chạy bun run build. Mở chrome://extensions hoặc edge://extensions, bật Developer mode, chọn Load unpacked và chọn dist/isc4-extension. Chrome tối thiểu 116 hoặc Chromium tương thích.
-Nếu có ISC4-Chat-Exporter-3.1.3-extension.zip cục bộ, giải nén rồi chọn thư mục chứa manifest.json. Build/đóng gói không tự publish.
+Nếu có ISC4-Chat-Exporter-3.1.4-extension.zip cục bộ, giải nén rồi chọn thư mục chứa manifest.json. Build/đóng gói không tự publish.
 Mở ISC4, chọn tab hội thoại, bấm Capture current tab. Full workspace mở giao diện đầy đủ.
 
 NÂNG CẤP
 Backup library trước. Build lại, bấm Reload tại trang extensions rồi tải lại trang chat.
 Tắt userscript exporter cũ trước khi mở M365 history tools của extension để tránh giao diện/hook trùng.
-Nếu chỉ dùng userscript M365 tương thích, thay toàn bộ mã trong Tampermonkey Editor bằng ISC4-Chat-Exporter-3.1.3.user.js hoặc ISC4-Chat-Exporter-3.1.3.txt, Save và chỉ bật một bản. Hai file giống hệt nhau. Bản 2.3 được lưu lịch sử dưới source/.
+Nếu chỉ dùng userscript M365 tương thích, thay toàn bộ mã trong Tampermonkey Editor bằng ISC4-Chat-Exporter-3.1.4.user.js hoặc ISC4-Chat-Exporter-3.1.4.txt, Save và chỉ bật một bản. Hai file giống hệt nhau. Bản 2.3 được lưu lịch sử dưới source/.
 
 THU THẬP VÀ THƯ VIỆN
 16 adapter DOM độc lập chỉ lấy nội dung đang render, không tải toàn bộ lịch sử API. Thinking chỉ có khi đã hiển thị. Chưa xác minh trên tài khoản thật; không cam kết ngang các API loader của nguồn khảo sát 4.5.1.
@@ -25,13 +25,15 @@ Notion dùng API chính thức, token chỉ giữ trong trusted extension sessio
 
 M365 HISTORY TOOLS
 Đây là workflow quản lý M365 riêng, không phải khả năng xóa của các adapter DOM.
-ISC4 có observer phiên native riêng, không cần cài companion. Sau cài/nâng cấp, reload tab M365 trước khi mở/gửi chat; mở một chat bằng tài khoản cần dùng, gửi tin nhắn bình thường, mở M365 history tools rồi bấm Use browser session token để kiểm tra chỉ-đọc. Chỉ nhận token từ socket ChatHub mở thành công, kiểm tra origin/endpoint/tài khoản và resource/thời hạn JWT. JWE opaque hỗ trợ direct/RSA có giới hạn tuổi capture gốc 5 phút; đây không phải expiry đã giải mã.
+ISC4 có observer phiên native riêng, không cần cài companion. Sau cài/nâng cấp, reload tab M365 trước khi mở/gửi chat; mở một chat bằng tài khoản cần dùng, gửi tin nhắn bình thường rồi mở M365 history tools. Bản 3.1.4 có Browser session status và Check session status (local only): chỉ đọc metadata cục bộ, không import token hay gửi request API. Ready chỉ nghĩa capture có thể thử; bấm Use browser session token chủ động để xác minh bằng request lịch sử chỉ-đọc. Chỉ nhận token từ socket ChatHub mở thành công, kiểm tra origin/endpoint/tài khoản và resource/thời hạn JWT. JWE opaque hỗ trợ direct/RSA có giới hạn tuổi capture gốc 5 phút; đây không phải expiry đã giải mã.
+Sau hết tuổi capture hoặc lỗi 401, hoàn tất sign-in/quyền nếu cần, reload trang M365 rồi mở/gửi chat để tạo kết nối mới, kiểm tra status và bấm Use browser session token lần nữa. Gửi tin nhắn qua socket cũ không bảo đảm capture/token mới; reload không bảo đảm Microsoft cấp token khác. Làm mới status hoặc import lại không bỏ chặn token đã bị từ chối trong phiên công cụ hiện tại. Không tự import, tự gia hạn credential hay tự tiếp tục xóa.
 Observer chạy trong các frame M365 được hỗ trợ. Extension ưu tiên frame chính có capture, hoặc duy nhất một document M365 có capture; nhiều ứng viên bị từ chối. Frame được chọn phải nhận diện được tài khoản; iframe nhỏ/ẩn có thể làm UI khó dùng. Khi cần, mở Copilot dự định dùng ở tab riêng, reload và thử lại. Không chuyển token xuyên origin về frame chính. Profile companion tương thích đã có là fallback tùy chọn. ISC4 không lưu token vào extension storage/clipboard/log, không giữ chat template, gửi localhost hay reset sign-in. Kiểm tra phiên không tự tiếp tục xóa và không chứng minh toàn bộ lịch sử.
 Prune all rồi Accept một lần sẽ bắt đầu xóa, không đọc nội dung và không backup. Đọc số ID và Scope trước Accept; known IDs không bảo đảm toàn bộ lịch sử. Prune bỏ qua bộ lọc và dòng đang tick. Cancel không xóa; Stop after current dừng sau request hiện tại.
 Delete selected giữ review trên 10 records, kiểm tra nội dung, hai xác nhận và backup tùy chọn. Lỗi hoặc kết quả POST không rõ sẽ dừng, không tự gửi lại. Không có chức năng xóa ở provider khác.
 
 DỮ LIỆU VÀ KIỂM THỬ
 Archive/library không mã hóa. Giữ riêng backup, token, cookie và nội dung chat. Kết quả theo phiên bản ở TEST-REPORT.md; số đếm cũ không xác nhận bản mới hoặc tenant thật.
+Checklist tenant thật chỉ-đọc ở docs/M365-BROWSER-3.1.3.md hiện là NOT RUN. Chỉ ghi version/trình duyệt, trạng thái cục bộ và kết quả API tổng quát; không gửi token, cookie, URL socket, ID account/tenant, log mạng hay nội dung chat. Bằng chứng CI/artifact 3.1.3 trong tài liệu là lịch sử, không xác nhận 3.1.4.
 Không phân phối code, dịch vụ hoặc assets SaveAI. Giữ LICENSE và THIRD-PARTY-NOTICES.txt theo nghĩa vụ pháp lý.
 Chi tiết: README.md, docs/USAGE.md, docs/ARCHITECTURE.md và docs/README.en.md. docs/ISC4-RELEASE-3.1.2.md là ghi chú migration lịch sử.
 GitHub: https://github.com/ngayhomay/copilot-chat-management

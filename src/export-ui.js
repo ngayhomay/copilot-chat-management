@@ -42,6 +42,34 @@ export function installExportUI(core) {
     if (!statusNode) return;
     statusNode.textContent = text;
     statusNode.className = "status" + (error ? " error" : "");
+    if (error) refreshBrowserSessionStatus();
+  }
+  const browserSessionMessages = {
+    waiting: "Waiting for a chat connection. Reload this M365 tab, open a Copilot chat, then check session status.",
+    ready: "Ready to check — choose Use browser session token.",
+    expired: "Capture expired. Reload this M365 tab, open a Copilot chat, then choose Use browser session token.",
+    unavailable: "Capture unavailable. Reload this M365 tab, open a Copilot chat, then check session status.",
+    rejected: "Credential rejected. Reload this M365 tab and open a Copilot chat to capture a fresh session, then choose Use browser session token.",
+    "account-unverified": "Account not verified in this frame. Complete sign-in in the intended Copilot tab, then check session status.",
+    "account-mismatch": "Capture belongs to a different account. Reload the intended Copilot account and open a chat, then choose Use browser session token.",
+    invalid: "Capture could not be validated. Reload this M365 tab and open a Copilot chat to capture a fresh session."
+  };
+  function refreshBrowserSessionStatus() {
+    let session;
+    try { session = typeof core.browserSessionStatus === "function" ? core.browserSessionStatus() : null; }
+    catch { /* A local status check must not prevent use of the tools. */ }
+    const value = session && Object.hasOwn(browserSessionMessages, session.state) ? session.state : "unavailable";
+    const node = shadow?.getElementById("browser-session-status");
+    if (node) {
+      node.textContent = browserSessionMessages[value];
+      node.setAttribute("data-state", value);
+    }
+    return {state: value};
+  }
+  function authRecoveryMessage(error) {
+    return ["AUTHENTICATION_REQUIRED", "API_AUTHENTICATION_ERROR", "HTTP_401", "NO_USABLE_AUTH", "AUTH_UNAVAILABLE"].includes(error?.code)
+      ? " Reload this M365 tab, open a Copilot chat to capture a fresh session, then choose Use browser session token. After the read-only check succeeds, start a NEW deletion review; nothing is resumed."
+      : "";
   }
   function friendlyError(error) {
     return String(error && error.message || error || "Unknown error")
@@ -156,7 +184,7 @@ export function installExportUI(core) {
   }
   function setBusy(value) {
     state.busy = value;
-    for (const id of ["load-history", "check-auth", "import-browser-session", "list-profile", "compare-profiles", "test-no-thread", "inspect-list-result", "scan-page", "add-current", "export-selected", "export-visible", "export-all-review", "retry-failed", "import-button", "live-tab", "archive-tab", "delete-selected", "prune-all"]) {
+    for (const id of ["load-history", "check-auth", "import-browser-session", "refresh-browser-session", "list-profile", "compare-profiles", "test-no-thread", "inspect-list-result", "scan-page", "add-current", "export-selected", "export-visible", "export-all-review", "retry-failed", "import-button", "live-tab", "archive-tab", "delete-selected", "prune-all"]) {
       const node = shadow.getElementById(id);
       if (node) node.disabled = value;
     }
@@ -169,6 +197,7 @@ export function installExportUI(core) {
     shadow.getElementById("max-chats").disabled = value;
     for (const node of shadow.querySelectorAll("#chat-rows input[type=checkbox], #chat-rows button")) node.disabled = value;
     updateCount();
+    if (!value) refreshBrowserSessionStatus();
   }
   function setMode(mode) {
     state.mode = mode;
@@ -220,7 +249,7 @@ export function installExportUI(core) {
       state.listCoverage = "unknown";
       renderRows();
       status("Could not load history: " + friendlyError(error) +
-        " Existing captured IDs are kept. Open an old conversation in Copilot, then click Scan page / Load history again.", true);
+        (authRecoveryMessage(error) || " Open an old conversation in Copilot, then click Scan page / Load history again."), true);
     } finally { setBusy(false); }
   }
   function selectKnownIds() {
@@ -320,7 +349,7 @@ export function installExportUI(core) {
         id ? "GetConversation succeeded for a previously known ID, but GetChats returned zero IDs. Authentication for that chat works; history discovery is unresolved. Prune all can confirm a known-ID-only scope, not a complete account list. Nothing was deleted." :
         "GetChats returned HTTP 200 and an empty list for this request scope. No known ID was available to test GetConversation. Account history is NOT confirmed empty. Download logs; nothing was deleted.", !listId);
     } catch (error) {
-      status("Sign-in check failed: " + friendlyError(error) + " Close the exporter, load an existing chat in Copilot, and complete any sign-in prompt before checking again.", true);
+      status("Sign-in check failed: " + friendlyError(error) + (authRecoveryMessage(error) || " Complete any sign-in prompt in the intended Copilot account, then check again."), true);
     } finally { setBusy(false); renderRows(); }
   }
   async function importBrowserSession() {
@@ -329,15 +358,16 @@ export function installExportUI(core) {
       const candidate = core.importBrowserSession();
       status(candidate.expiresAt
         ? "Browser session token is ready. Checking sign-in…"
-        : "Encrypted personal-account token imported into tab memory. Verifying with read-only Copilot requests…");
+        : "Encrypted session credential imported into tab memory. Verifying with read-only Copilot requests…");
+      refreshBrowserSessionStatus();
       await checkAuthentication();
     } catch (error) {
       status("Browser session could not be used: " + friendlyError(error), true);
-    }
+    } finally { refreshBrowserSessionStatus(); }
   }
   function authRecoveryHelp(box) {
     box.append(el("p", {class: "notice"},
-      "Authentication is required. Close this review and the exporter, open an existing conversation using Copilot itself, and complete any sign-in prompt. Then reopen Copilot Backup and click Check sign-in. A successful check does not resume deletion; start a new review and confirm twice again."));
+      "Authentication is required. Close this review, reload the M365 tab, and open a Copilot chat to capture a fresh session. Complete any sign-in prompt, reopen M365 history tools, then choose Use browser session token. After the read-only check succeeds, start a NEW deletion review and use its required confirmation. Nothing is imported or deleted automatically."));
     box.append(button("delete-auth-check", "Close review and check sign-in (read only)", async () => {
       if (state.deleteWorking) return;
       closeDeleteReview(); await checkAuthentication();
@@ -1096,7 +1126,6 @@ export function installExportUI(core) {
     const network = el("div", {class: "row"});
     network.append(button("load-history", "Load history", loadHistory, "primary"),
       button("check-auth", "Check sign-in (read only)", checkAuthentication),
-      button("import-browser-session", "Use browser session token", importBrowserSession),
       button("compare-profiles", "Compare list profiles (read only)", () => compareProfiles()),
       button("test-no-thread", "Test without thread filter (read only)", () => compareProfiles(["no-thread-filter"])),
       button("inspect-list-result", "Inspect list result (local only)", showLocalListResult),
@@ -1118,6 +1147,10 @@ export function installExportUI(core) {
       button("add-current", "Add current chat", addCurrent),
       button("diagnostics", "Diagnostics", diagnostics),
       button("download-logs", "Download logs", downloadLogs));
+    const browserSessionRow = el("div", {class: "row notice", "aria-label": "Browser session"});
+    browserSessionRow.append(button("import-browser-session", "Use browser session token", importBrowserSession),
+      button("refresh-browser-session", "Check session status (local only)", refreshBrowserSessionStatus),
+      el("span", {id: "browser-session-status", role: "status", "aria-live": "polite", "data-state": "waiting"}, browserSessionMessages.waiting));
     statusNode = el("div", {id: "status", class: "status", role: "status", "aria-live": "polite"},
       "Open an existing chat in Copilot if the history request needs an active session.");
     const tabs = el("div", {class: "tabs", role: "tablist"});
@@ -1186,7 +1219,7 @@ export function installExportUI(core) {
       button("preview-close", "Close preview", () => { previewArea.hidden = true; }));
     previewArea.append(previewToolbar, el("p", {id: "preview-note", class: "muted"}), el("pre", {id: "preview-content", tabindex: 0}));
     discoveryArea = el("section", {id: "history-recovery", class: "notice", hidden: true});
-    box.append(header, notice, network, statusNode, discoveryArea, tabs, toolbar, tableWrap, actions,
+    box.append(header, notice, network, browserSessionRow, statusNode, discoveryArea, tabs, toolbar, tableWrap, actions,
       el("p", {class: "muted"}, "Review ZIP includes report.html, readable HTML pages, API logs, record statistics, backup.json, raw JSON and both Markdown views. Extract the whole ZIP before opening report.html. Attachments are references only."),
       deleteActions,
       importRow, progressRow, previewArea,
@@ -1222,9 +1255,16 @@ export function installExportUI(core) {
   }
   function open() {
     panel.hidden = false;
+    const session = refreshBrowserSessionStatus();
     if (!state.opened) {
       state.opened = true;
-      loadHistory().catch(error => status(friendlyError(error), true));
+      let diagnostics;
+      try { diagnostics = core.diagnostics(); } catch { /* Keep the explicit session guidance if credentials are unknown. */ }
+      const hasUsableCredentials = diagnostics?.capturedAuthCount > 0 || diagnostics?.usableCacheTokens > 0;
+      const needsExplicitSession = ["ready", "rejected", "expired", "account-mismatch", "invalid"].includes(session.state);
+      if (!needsExplicitSession || hasUsableCredentials) {
+        loadHistory().catch(error => status(friendlyError(error), true));
+      } else status(browserSessionMessages[session.state]);
     }
     filterInput.focus();
   }

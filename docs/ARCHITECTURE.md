@@ -1,4 +1,4 @@
-# Kiến trúc ISC4 Chat Exporter 3.1.3
+# Kiến trúc ISC4 Chat Exporter 3.1.4
 
 ISC4 thuộc minh8356, GitHub ngayhomay. Bản chính là MV3 extension với workspace/sidepanel ở origin riêng. Userscript M365 là artifact tương thích. Không có backend chuyển đổi hay đồng bộ của ISC4; Notion và assets chỉ dùng request có chủ đích.
 
@@ -74,7 +74,7 @@ Prune bỏ qua bộ lọc/lựa chọn, known IDs không chứng minh toàn bộ
 
 ## Build, provenance và bằng chứng
 
-`scripts/build.js` đối chiếu package/runtime/manifest rồi build thành `dist/isc4-extension`, root `ISC4-Chat-Exporter-3.1.3.user.js` và `.txt` giống hệt. `build-info.json` giữ SHA-256 đầu vào/đầu ra, không timestamp. `scripts/package-release.py` từ chối source/bundle thay đổi sau build, file thêm/thiếu và fingerprint sai trước khi đóng ZIP; kiểm tra identity/version, từng entry và checksum. Không chạy test hay publish.
+`scripts/build.js` đối chiếu package/runtime/manifest rồi build thành `dist/isc4-extension`, root `ISC4-Chat-Exporter-3.1.4.user.js` và `.txt` giống hệt. `build-info.json` giữ SHA-256 đầu vào/đầu ra, không timestamp. `scripts/package-release.py` từ chối source/bundle thay đổi sau build, file thêm/thiếu và fingerprint sai trước khi đóng ZIP; kiểm tra identity/version, từng entry và checksum. Không chạy test hay publish.
 
 `source/` giữ userscript lịch sử, không phải đầu vào build. `4.5.1_0/` bị ignore; ISC4 không ship code/services/assets SaveAI. LICENSE/notices giữ attribution pháp lý của mã tái sử dụng, không phải branding UI.
 

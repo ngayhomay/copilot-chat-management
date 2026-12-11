@@ -1,4 +1,4 @@
-# ISC4 Chat Exporter 3.1.3 implementation contract
+# ISC4 Chat Exporter 3.1.4 implementation contract
 
 Confirmed product: ISC4 Chat Exporter, owner minh8356, GitHub ngayhomay.
 Primary artifact: MV3 extension with an owned workspace/sidepanel. Existing M365
@@ -6,7 +6,7 @@ userscript remains a compatibility artifact; third-party notices remain intact.
 
 The M365 browser-session integration keeps credentials in the owning page frame,
 validates the active account/resource/freshness on explicit use, and returns only
-capture-presence flags to the background. See [the 3.1.3 integration contract](M365-BROWSER-3.1.3.md).
+capture-presence flags to the background. Local session status uses fixed enums and never imports credentials or calls the history API. Rejected credentials stay quarantined across account switches; losing a previously resolved identity suspends requests and invalidates deletion guards. See [the M365 session integration contract](M365-BROWSER-3.1.3.md).
 
 ## Document exchanged by collectors, library and exporters
 

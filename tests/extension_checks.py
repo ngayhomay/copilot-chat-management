@@ -40,8 +40,13 @@ def m365_browser_session_checks(context, workspace, results) -> None:
 
     for case, token, in_frame, companion in [('jwt', jwt, False, False), ('jwe', jwe, False, False),
                                             ('iframe-jwe', jwe, True, False), ('cross-origin-jwe', jwe, True, False),
-                                            ('companion', jwt, False, True)]:
+                                            ('companion', jwt, False, True), ('waiting', jwt, False, False),
+                                            ('expired', jwe, False, False), ('recovery', jwt, False, False)]:
         page = context.new_page()
+        if case == 'expired':
+            # Install before document_start so the native observer keeps the real
+            # virtual Date.now function. Advance time without a five-minute wait.
+            page.clock.install()
         errors, requests = [], []
         page.on('pageerror', lambda error: errors.append(str(error)))
         title = 'DEMO M365 browser session ' + case
@@ -56,6 +61,8 @@ def m365_browser_session_checks(context, workspace, results) -> None:
                 if urlparse(route.request.url).path == '/chat/isc4-session-frame' else top)
         page.route('https://m365.cloud.microsoft/**', m365_document)
         page.route('https://copilot.cloud.microsoft/**', m365_document)
+        fresh_token = encode({'typ': 'JWT', 'alg': 'RS256'}) + '.' + encode({**claims, 'jti': 'FRESH_RECOVERY_SESSION'}) + '.TESTSIGNATURE'
+        accepted_token = token
 
         def history_api(route):
             request = route.request
@@ -67,8 +74,12 @@ def m365_browser_session_checks(context, workspace, results) -> None:
             operation = urlparse(request.url).path.rsplit('/', 1)[-1]
             assert request.method == 'GET', 'Browser session import must never delete or post chat content'
             assert operation in ('GetChats', 'GetConversation'), operation
-            assert request.headers.get('authorization') == 'Bearer ' + token
+            supplied = request.headers.get('authorization')
+            assert supplied in ('Bearer ' + token, 'Bearer ' + fresh_token)
             requests.append({'operation': operation, 'method': request.method, 'credential': case})
+            if case == 'recovery' and supplied == 'Bearer ' + token:
+                return route.fulfill(status=401, content_type='application/json', body='{}', headers=headers)
+            assert supplied == 'Bearer ' + accepted_token
             if operation == 'GetChats':
                 body = {'chats': [{'conversationId': conversation_id, 'chatName': 'DEMO private chat'}], 'hasMore': False}
             else:
@@ -94,13 +105,15 @@ def m365_browser_session_checks(context, workspace, results) -> None:
                        'capturedAt': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
                        'invocationTemplate': {'prompt': 'M365_PRIVATE_TEMPLATE_SENTINEL'}}
             ui.evaluate('(profile)=>localStorage.setItem("m365copilot.capture.v1",JSON.stringify(profile))', profile)
-        else:
-            socket_url = 'wss://substrate.office.com/m365Copilot/ChathubV2/' + oid + '%40' + tid + '?access_token=' + token
+        def open_session(credential):
+            socket_url = 'wss://substrate.office.com/m365Copilot/ChathubV2/' + oid + '%40' + tid + '?access_token=' + credential
             assert ui.evaluate('''url=>new Promise((resolve,reject)=>{
                 const socket=window.__isc4FixtureSocket=new WebSocket(url);
                 socket.addEventListener('open',()=>resolve(window.__ISC4_M365_SESSION__()!==null),{once:true});
                 socket.addEventListener('error',()=>reject(Error('Synthetic socket did not open')),{once:true});
             })''', socket_url)
+        if not companion and case != 'waiting':
+            open_session(token)
             assert page.evaluate('localStorage.getItem("m365copilot.capture.v1")') is None
             assert ui.evaluate('localStorage.getItem("m365copilot.capture.v1")') is None
         snapshot = 'JSON.stringify({local:{...localStorage},session:{...sessionStorage}})'
@@ -111,29 +124,81 @@ def m365_browser_session_checks(context, workspace, results) -> None:
         expect(ui.locator('#open-exporter')).to_be_visible(timeout=15000)
         if not ui.locator('#import-browser-session').is_visible():
             ui.locator('#open-exporter').click()
-        ui.locator('#import-browser-session').click()
-        expect(ui.locator('#status')).to_contain_text('Sign-in check passed', timeout=15000)
-        assert [request['operation'] for request in requests] == ['GetChats', 'GetConversation'], requests
+        session_status = ui.locator('#browser-session-status')
+        expect(session_status).to_have_attribute('data-state', 'waiting' if case == 'waiting' else 'ready')
+        assert not requests, 'Opening session-ready tools must not import or validate authentication automatically'
+        assert 'Sign-in check passed' not in session_status.inner_text()
+        ui.locator('#refresh-browser-session').click()
+        expect(session_status).to_have_attribute('data-state', 'waiting' if case == 'waiting' else 'ready')
+        assert not requests, 'Refreshing readiness must be local, without authentication requests'
+        if case in ('jwt', 'companion'):
+            ui.locator('#check-auth').click()
+            expect(ui.locator('#status')).to_contain_text('Sign-in check failed')
+            assert not requests, 'A status refresh must not import credentials into the request layer'
+            expect(session_status).to_have_attribute('data-state', 'ready')
+
+        if case == 'waiting':
+            assert 'chat' in session_status.inner_text().lower(), 'Waiting state should explain how to capture a Copilot session'
+            expected_operations = []
+        elif case == 'expired':
+            page.clock.fast_forward(300001)
+            ui.locator('#refresh-browser-session').click()
+            expect(session_status).to_have_attribute('data-state', 'expired')
+            assert not requests, 'Expired capture status must not send a request or import credentials'
+            assert 'chat' in session_status.inner_text().lower(), 'Expired capture should tell the user to open a fresh chat'
+            expected_operations = []
+        elif case == 'recovery':
+            ui.locator('#import-browser-session').click()
+            expect(ui.locator('#status')).to_contain_text('Sign-in check failed', timeout=15000)
+            expect(session_status).to_have_attribute('data-state', 'rejected')
+            assert [request['operation'] for request in requests] == ['GetChats']
+            assert 'Use browser session token' in ui.locator('#status').inner_text()
+            ui.locator('#refresh-browser-session').click()
+            expect(session_status).to_have_attribute('data-state', 'rejected')
+            if ui.locator('#import-browser-session').is_enabled():
+                ui.locator('#import-browser-session').click()
+            assert len(requests) == 1, 'The quarantined token must not be retried'
+            accepted_token = fresh_token
+            open_session(fresh_token)
+            ui.locator('#refresh-browser-session').click()
+            expect(session_status).to_have_attribute('data-state', 'ready')
+            assert len(requests) == 1, 'Fresh capture and readiness refresh must still require explicit import'
+            ui.locator('#check-auth').click()
+            expect(ui.locator('#status')).to_contain_text('Sign-in check failed')
+            assert len(requests) == 1, 'Readiness refresh must not silently replace the rejected credential'
+            ui.locator('#import-browser-session').click()
+            expect(ui.locator('#status')).to_contain_text('Sign-in check passed', timeout=15000)
+            expected_operations = ['GetChats', 'GetChats', 'GetConversation']
+        else:
+            ui.locator('#import-browser-session').click()
+            expect(ui.locator('#status')).to_contain_text('Sign-in check passed', timeout=15000)
+            expected_operations = ['GetChats', 'GetConversation']
+        assert [request['operation'] for request in requests] == expected_operations, requests
         assert all(request['method'] == 'GET' for request in requests)
+        ui.locator('#diagnostics').click()
+        diagnostic_text = ui.locator('#preview-content').inner_text()
+        safe_status_text = session_status.inner_text()
         with page.expect_download() as received:
             ui.locator('#download-logs').click()
         log_path = OUT / ('m365-session-' + case + '.fetch-log.json')
         received.value.save_as(log_path)
         log_text = log_path.read_text(encoding='utf-8')
         imported = [entry for entry in json.loads(log_text)['entries'] if entry.get('event') == 'browser-session-imported']
-        assert len(imported) == 1
-        assert imported[0]['source'] == ('browser-session-companion' if companion else 'browser-session-native')
-        for secret in (token, 'M365_PRIVATE_MESSAGE_SENTINEL', 'M365_PRIVATE_TEMPLATE_SENTINEL'):
-            assert secret not in log_text
+        assert len(imported) == (0 if case in ('waiting', 'expired') else 2 if case == 'recovery' else 1)
+        assert all(entry['source'] == ('browser-session-companion' if companion else 'browser-session-native') for entry in imported)
+        for secret in (token, fresh_token, 'M365_PRIVATE_MESSAGE_SENTINEL', 'M365_PRIVATE_TEMPLATE_SENTINEL'):
+            assert secret not in log_text and secret not in diagnostic_text and secret not in safe_status_text
+        for identifier in (oid, tid):
+            assert identifier not in diagnostic_text and identifier not in safe_status_text
         assert {'top': page.evaluate(snapshot), 'frame': ui.evaluate(snapshot)} == before
         stored = workspace.evaluate('''async()=>JSON.stringify({local:await chrome.storage.local.get(null),session:await chrome.storage.session.get(null)})''')
-        assert token not in stored and 'M365_PRIVATE_TEMPLATE_SENTINEL' not in stored
+        assert token not in stored and fresh_token not in stored and 'M365_PRIVATE_TEMPLATE_SENTINEL' not in stored
         if not companion:
             assert token not in json.dumps(before)
         assert not errors, errors
-        results.append('M365 ' + case + ': document-start session -> explicit import -> read-only history; token absent extension storage/logs')
+        results.append('M365 ' + case + ': local readiness/refresh -> explicit import or recovery; GET-only and no token in diagnostics/storage/logs')
         page.close()
-    assert len(sockets) == 4
+    assert len(sockets) == 7
 
 
 def main() -> None:

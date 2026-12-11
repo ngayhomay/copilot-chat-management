@@ -1,0 +1,28 @@
+{
+  "version": "3.1.4",
+  "verifiedOn": "2026-12-11",
+  "nodeVersion": "v25.9.0",
+  "bunVersion": "1.4.3",
+  "uvVersion": "0.9.17",
+  "moduleTests": {
+    "command": "node --test --test-reporter=tap tests/*.test.cjs",
+    "passed": 318,
+    "failed": 0,
+    "cancelled": 0,
+    "skipped": 0
+  },
+  "releaseIntegrityTests": {
+    "command": "uv run python -m unittest discover -s tests -p test_release.py",
+    "passed": 6,
+    "failed": 0
+  },
+  "mv3Checks": 35,
+  "m365Scenarios": 35,
+  "nativeSessionUnitTests": 19,
+  "sessionStatusUnitTests": 6,
+  "frameRoutingUnitTests": 9,
+  "browser": "145.0.7632.6",
+  "donorCommit": "a81c91c6509d4c020fc24ec64aaab67cba798771",
+  "scope": "Synthetic M365 WebSockets and APIs, provider/Notion fixtures only. No live tenant token use, content writes or provider-history deletion.",
+  "liveTenantAcceptance": "NOT RUN"
+}

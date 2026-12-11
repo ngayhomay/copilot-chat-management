@@ -61,6 +61,73 @@ test('native and companion imports are cleared when the active account changes',
   assert.equal(h.core.diagnostics().capturedAuthCount,0);
  }
 });
+test('401 quarantine survives an account round-trip until a later successful host request revalidates the token',async()=>{
+ for(const kind of ['native','companion']){
+  const token=jwt('quarantine-round-trip-'+kind),h=harness(()=>json({},401));h.core.installHooks();
+  if(kind==='native')nativeSession(h,token);else companion(h,token);
+  h.core.importBrowserSession();await assert.rejects(h.core.fetchChats(),authError);
+  h.setIdentity({objectId:'33333333-3333-4333-8333-333333333333',tenantId:TID});h.core.getSummaries();
+  h.setIdentity({objectId:OID,tenantId:TID});h.core.getSummaries();
+  assert.equal(h.core.diagnostics().rejectedAuthCount,1,kind);
+  assert.throws(()=>h.core.importBrowserSession(),error=>error.code==='BROWSER_SESSION_REJECTED',kind);
+  h.cache(token);await assert.rejects(h.core.getAuth(),error=>error.code==='NO_USABLE_AUTH');
+  assert.equal(h.calls.length,1,kind);
+  h.setHandler(req=>req.op==='GetChats'?json(list()):json(raw()));
+  await h.host(token);assert.equal(h.core.diagnostics().rejectedAuthCount,0,kind);
+  await h.core.fetchChats();assert.equal(h.calls.at(-1).token,token,kind);
+ }
+});
+test('loss of a previously resolved identity suspends credentials and permanently invalidates its review guards',async()=>{
+ for(const kind of ['missing','ambiguous']){
+  const token=jwt('identity-suspension-'+kind),h=harness();companion(h,token);h.core.importBrowserSession();
+  const guard=await h.core.getAccountGuard();let changes=0;
+  h.core.subscribe(event=>{if(event.type==='account-change'){changes++;h.core.getSummaries();}});
+  h.setIdentity(null);
+  if(kind==='ambiguous')h.env.__staticRouterHydrationData={activeAccount:{oid:OID,tid:TID},currentUser:{oid:'33333333-3333-4333-8333-333333333333',tid:TID}};
+  const code=kind==='ambiguous'?'AMBIGUOUS_ACCOUNT':'ACCOUNT_UNVERIFIED';
+  await assert.rejects(h.core.fetchChats(),error=>error.code===code);
+  const revision=h.core.diagnostics().accountRevision;
+  await assert.rejects(h.core.getAuth(),error=>error.code===code);
+  await assert.rejects(h.core.getAccountGuard(),error=>error.code===code);
+  await assert.rejects(h.core.deleteConversation(id(1),{accountGuard:guard}),error=>error.code==='ACCOUNT_GUARD_INVALID');
+  assert.equal(h.calls.length,0,kind);assert.equal(changes,1,kind);
+  assert.equal(h.core.diagnostics().accountRevision,revision,kind);
+  delete h.env.__staticRouterHydrationData;h.setIdentity({objectId:OID,tenantId:TID});
+  assert.equal((await h.core.getAuth()).token,token,kind);
+  await assert.rejects(h.core.assertAccountGuard(guard),error=>error.code==='ACCOUNT_GUARD_INVALID');
+  assert.notEqual(await h.core.getAccountGuard(),guard,kind);
+ }
+});
+test('identity suspension discards host responses started before loss or while identity is unavailable',async()=>{
+ for(const startedDuringLoss of [false,true]){
+  let release,enter;const started=new Promise(resolve=>enter=resolve),token=jwt('late-host-'+startedDuringLoss);
+  const h=harness(()=>new Promise(resolve=>{release=resolve;enter();}));h.core.installHooks();h.core.getSummaries();
+  if(startedDuringLoss){h.setIdentity(null);h.core.getSummaries();}
+  const pending=h.host(token);await started;
+  if(!startedDuringLoss){h.setIdentity(null);h.core.getSummaries();}
+  h.setIdentity({objectId:OID,tenantId:TID});h.core.getSummaries();
+  release(json(raw()));await pending;
+  assert.equal(h.core.diagnostics().capturedAuthCount,0,String(startedDuringLoss));
+  assert.equal(h.core.getSummaries().length,0,String(startedDuringLoss));
+  h.setHandler(()=>json(raw()));await h.host(token);
+  assert.equal((await h.core.getAuth()).token,token,String(startedDuringLoss));
+ }
+});
+test('identity loss invalidates an in-flight exporter read even after the same account resolves again',async()=>{
+ let release,enter;const started=new Promise(resolve=>enter=resolve),h=harness(()=>new Promise(resolve=>{release=resolve;enter();}));
+ h.cache(jwt('late-exporter'));const pending=h.core.fetchChats();await started;
+ h.setIdentity(null);h.core.getSummaries();h.setIdentity({objectId:OID,tenantId:TID});h.core.getSummaries();
+ release(json(list([7])));await assert.rejects(pending,error=>error.code==='ACCOUNT_CHANGED');
+ assert.equal(h.core.getSummaries().length,0);assert.equal(h.core.diagnostics().capturedAuthCount,0);
+});
+test('identity loss after final asynchronous guard authentication blocks deletion before its POST',async()=>{
+ const h=harness();h.cache(jwt('final-delete-identity'));const guard=await h.core.getAccountGuard();
+ const pending=h.core.deleteConversation(id(1),{accountGuard:guard});
+ queueMicrotask(()=>h.setIdentity(null));
+ await assert.rejects(pending,error=>error.code==='ACCOUNT_CHANGED'&&error.postSent===false);
+ assert.equal(h.calls.length,0);
+ await assert.rejects(h.core.assertAccountGuard(guard),error=>error.code==='ACCOUNT_GUARD_INVALID');
+});
 
 test('explicit companion import reads only a fresh same-account Sydney JWT into tab memory',async()=>{
  const token=jwt('companion'),h=harness();companion(h,token);
@@ -264,11 +331,19 @@ test('retry never switches to another tenant in cache',async()=>{
   h.cache(a,'a');h.cache(b,'b',{realm:'99999999-9999-4999-8999-999999999999'});
   await assert.rejects(h.core.fetchChats(),authError);assert.equal(h.calls.length,1);
 });
-test('without page identity, a bound account cannot silently switch on cache fallback',async()=>{
+test('when a previously resolved page identity disappears, reads stop before cache fallback or another request',async()=>{
   const h=harness();h.core.installHooks();await h.host(jwt());h.setIdentity(null);
   h.cache(jwt('b',{oid:'33333333-3333-4333-8333-333333333333'}),'b',{localAccountId:'33333333-3333-4333-8333-333333333333'});
-  h.setHandler(()=>json({},401));await assert.rejects(h.core.fetchChats(),authError);
-  assert.equal(h.calls.length,2);
+  h.setHandler(()=>json({},401));await assert.rejects(h.core.fetchChats(),error=>error.code==='ACCOUNT_UNVERIFIED');
+  assert.equal(h.calls.length,1);
+});
+test('an initially unavailable page identity retains compatible single-account MSAL cache reads',async()=>{
+ const h=harness();h.setIdentity(null);const token=jwt('initial-cache-only');h.cache(token);
+ assert.equal((await h.core.getAuth()).token,token);
+ await h.core.fetchChats();assert.equal(h.calls.length,1);assert.equal(h.calls[0].token,token);
+ const multiple=harness();multiple.setIdentity(null);multiple.cache(jwt('initial-a'),'a');
+ multiple.cache(jwt('initial-b',{oid:'33333333-3333-4333-8333-333333333333'}),'b',{localAccountId:'33333333-3333-4333-8333-333333333333'});
+ await assert.rejects(multiple.core.getAuth(),error=>error.code==='AMBIGUOUS_ACCOUNT');assert.equal(multiple.calls.length,0);
 });
 test('HTTP 200 with an invalid read payload does not seed auth/templates',async()=>{
   const h=harness(()=>json({error:{code:'Unauthorized'}}));h.core.installHooks();await h.host(jwt());

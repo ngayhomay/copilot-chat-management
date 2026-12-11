@@ -1,6 +1,50 @@
-# ISC4 Chat Exporter 3.1.3 — M365 browser session integration
+# ISC4 Chat Exporter 3.1.4 — M365 session status and recovery
 
 ## Current verification — 2026-12-11
+
+- Frozen Bun 1.4.3 build passed; package, runtime, manifest and generated
+  userscript/extension versions agree on 3.1.4. JS/TXT are byte-identical.
+- `node --test --test-reporter=tap tests/*.test.cjs`: **318/318 passed**,
+  zero failures, cancellations or skips; Node 25.9.0 on Windows.
+- `uv run python -m unittest discover -s tests -p test_release.py`: **6/6 passed**.
+- `uv run tests/browser_225.py`: **35/35 M365 compatibility scenarios passed**.
+- `uv run tests/extension_checks.py`: **35/35 real unpacked-MV3/export checks
+  passed**, including eight M365 cases: JWT, JWE, same-origin iframe,
+  cross-origin iframe, companion, waiting, expiry and explicit 401 recovery.
+- Local session readiness and refresh make no API request and do not import a
+  credential. The real Chromium fixture advances time to verify native expiry
+  and proves 401 -> quarantine -> new socket -> local ready -> explicit import
+  -> successful GET-only verification. Status/diagnostics omit credentials and
+  account IDs; logs/extension storage omit credentials and private templates.
+- Native module tests: **19 passed**, including safe immutable status, repeated
+  bundles, expiry retention, delayed-open ordering and native socket semantics.
+  Status/core tests: **6 passed**, including independent validation of forged
+  hints, stale companion data, zero import/network and guard invalidation.
+- Lifecycle regressions preserve quarantine across A -> B -> A switches and
+  require a later successful host request to revalidate a rejected credential.
+  Loss/ambiguity of an established active identity suspends requests, discards
+  in-flight responses and invalidates deletion guards. A final synchronous
+  account check blocks deletion before POST if identity changes after auth.
+- The original five-minute opaque deadline is preserved. API reads, status
+  refresh, repeated import and another message on the same socket do not renew
+  capture. Existing typed MSAL discovery and sign-in checks remain available.
+- Syntax and whitespace checks passed. Packaging verified **136 ZIP entries
+  and four release assets**, including build fingerprints, generated versions,
+  inventories and download checksums. It does not publish a GitHub release.
+  Final details are saved in local evidence and `dist/SHA256SUMS.txt`.
+- [Live-tenant acceptance](docs/M365-BROWSER-3.1.3.md#live-tenant-read-only-acceptance--not-run)
+  remains **NOT RUN**. All API/socket fixtures are synthetic. No real token was
+  read or sent, no live provider/Notion write or history deletion was performed,
+  and actual tenant acceptance/history completeness remain unverified.
+
+Versioned summaries: `tests/release-evidence/3.1.4/`. Detailed local evidence:
+ignored `.task-state/m365-browser-session-import/` and
+`tests/browser-evidence/current/`. Native source and lifecycle/status changes
+received independent agent review; no blocking finding remains.
+
+## Historical 3.1.3 — M365 browser session integration
+
+### Verification — 2026-12-11
 
 - Pinned Bun 1.4.3 Windows build binary verified against its GitHub release
   SHA-256, then frozen-lockfile install and build passed. Package, runtime,

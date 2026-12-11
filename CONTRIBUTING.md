@@ -1,4 +1,4 @@
-# Đóng góp cho ISC4 Chat Exporter 3.1.3
+# Đóng góp cho ISC4 Chat Exporter 3.1.4
 
 Chủ sản phẩm minh8356, GitHub ngayhomay. Đọc [contract](docs/ISC4-CONTRACT.md) và [kiến trúc hiện tại](docs/ARCHITECTURE.md) trước khi thay đổi. `docs/MIGRATION-4.5.1.md` là khảo sát lịch sử, không phải danh sách capability đã triển khai.
 
@@ -39,9 +39,9 @@ Markdown không mang layout HTML. HTML an toàn; PDF là local print dialog. DOC
 
 Sau build và các kiểm tra phù hợp, `uv run scripts/package-release.py` tạo:
 
-- `dist/ISC4-Chat-Exporter-3.1.3-extension.zip` từ `dist/isc4-extension`.
-- `dist/ISC4-Chat-Exporter-3.1.3-full.zip` với source/tài liệu và extension.
-- Bản sao `ISC4-Chat-Exporter-3.1.3.user.js`, `.txt` và `SHA256SUMS.txt` trong `dist/`.
+- `dist/ISC4-Chat-Exporter-3.1.4-extension.zip` từ `dist/isc4-extension`.
+- `dist/ISC4-Chat-Exporter-3.1.4-full.zip` với source/tài liệu và extension.
+- Bản sao `ISC4-Chat-Exporter-3.1.4.user.js`, `.txt` và `SHA256SUMS.txt` trong `dist/`.
 
 Root JS/TXT là cặp M365 tương thích byte-identical. Build ghi `build-info.json`; packager kiểm tra SHA-256 của source/output và inventory trước khi tạo archive, rồi kiểm tra phiên bản, manifest, từng entry ZIP và checksum, với timestamp cố định. Sửa source sau build phải build lại; không chỉnh fingerprint để bỏ qua lỗi. Không đóng gói thư mục bằng chứng `current`; bằng chứng lịch sử giữ nhãn phiên bản. Đóng gói không chạy test và không tạo GitHub release. [Ghi chú 3.1.2](docs/ISC4-RELEASE-3.1.2.md) là lịch sử migration trước đó, không tự chứng minh đã publish.
 

@@ -1,4 +1,4 @@
-export const EXPORTER_VERSION = "3.1.3";
+export const EXPORTER_VERSION = "3.1.4";
 export const PRODUCT_NAME = "ISC4 Chat Exporter";
 
 export const USERSCRIPT_HEADER = `// ==UserScript==

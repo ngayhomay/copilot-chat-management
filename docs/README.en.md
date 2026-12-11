@@ -1,4 +1,4 @@
-# ISC4 Chat Exporter 3.1.3
+# ISC4 Chat Exporter 3.1.4
 
 [Tiếng Việt](../README.md) | [Usage](USAGE.md) | [Architecture](ARCHITECTURE.md)
 
@@ -11,11 +11,11 @@ Owned by **minh8356**, GitHub **[ngayhomay](https://github.com/ngayhomay/copilot
 3. Open ISC4 from the extension action, then use the sidepanel or **Full workspace**.
 4. Open a supported conversation, choose its tab, and click **Capture current tab**.
 
-If using a locally packaged `ISC4-Chat-Exporter-3.1.3-extension.zip`, extract it first and select the directory containing `manifest.json`. A local build/package does not establish publication to GitHub or an extension store.
+If using a locally packaged `ISC4-Chat-Exporter-3.1.4-extension.zip`, extract it first and select the directory containing `manifest.json`. A local build/package does not establish publication to GitHub or an extension store.
 
 Back up the library before upgrading. Rebuild, click **Reload** on the installed unpacked extension, then refresh conversation tabs. Don't remove the extension/storage before preserving needed data. **Disable older exporter userscripts before opening M365 history tools in the extension**, to avoid duplicate interfaces and hooks.
 
-The root `ISC4-Chat-Exporter-3.1.3.user.js` and byte-identical `.txt` are M365 compatibility artifacts only. To use that standalone workflow, replace all code in the Tampermonkey editor, save, and enable only one script. Editing a disk file doesn't update the installed copy. Version 2.3 is historical under `source/`.
+The root `ISC4-Chat-Exporter-3.1.4.user.js` and byte-identical `.txt` are M365 compatibility artifacts only. To use that standalone workflow, replace all code in the Tampermonkey editor, save, and enable only one script. Editing a disk file doesn't update the installed copy. Version 2.3 is historical under `source/`.
 
 ## Capture scope
 
@@ -35,9 +35,11 @@ DOM adapters capture rendered content: `messages: visible-only`, `history: unkno
 
 ## Separate M365 history workflow
 
-**M365 history tools** opens the existing management workflow. Version 3.1.3 includes an independently authored ISC4 observer that keeps a token in page memory only after the native Microsoft ChatHub socket opens successfully. No companion installation is required. **Reload the M365 tab after installing/updating ISC4, before opening/sending chat**, then open **M365 history tools** and click **Use browser session token** for a read-only history authentication check. ISC4 checks the origin, protected endpoint and active account; JWT claims must match the account/resource and be in their validity window. Opaque direct/RSA JWE tokens have no client-readable expiry, so the original capture age is limited to five minutes. That timestamp is not a cryptographic expiry check.
+**M365 history tools** opens the existing management workflow. ISC4's independently authored observer keeps a token in page memory only after the native Microsoft ChatHub socket opens successfully. No companion installation is required. **Reload the M365 tab after installing/updating ISC4, before opening/sending chat**, then open **M365 history tools**. Version 3.1.4 adds **Browser session status** and **Check session status (local only)**: these inspect capture metadata without importing a credential or making API requests. Ready means a capture can be tried; it does not mean the Microsoft API has accepted it. Click **Use browser session token** explicitly for the read-only history authentication check.
 
-The observer runs at document start in supported M365 frames. The extension receives only capture-presence flags, prefers a captured top frame or one unique captured M365 document, and pins tools injection to that document ID. Multiple candidate frames are refused. The chosen frame must expose the active account identity; small or hidden iframe interfaces may be difficult to access. Open the intended Copilot chat in its own tab, reload and retry when needed; tokens are not transferred across origins to the top frame. An existing compatible companion CaptureStore profile is an optional fallback. ISC4 never persists the token, copies it to the clipboard, logs it, retains chat templates, posts it to localhost or resets sign-in. Session use does not imply complete history access or resume deletion. See [usage](USAGE.md#m365-history-tools).
+ISC4 checks the origin, protected endpoint and active account; JWT claims must match the account/resource and be in their validity window. Opaque direct/RSA JWE tokens have no client-readable expiry, so the original capture age is limited to five minutes. That timestamp is not a cryptographic expiry check. After capture expiry or a 401, reload the M365 page and open/send chat normally to establish a new ChatHub socket, then refresh status and explicitly use the session again. Sending through an existing socket does not guarantee a new capture or credential; reloading does not guarantee Microsoft issues a different token. Refresh/import cannot clear a rejected token in the current tools session. There is no automatic import or credential renewal.
+
+The observer runs at document start in supported M365 frames. The extension receives only capture-presence flags, prefers a captured top frame or one unique captured M365 document, and pins tools injection to that document ID. Multiple candidate frames are refused. The chosen frame must expose the active account identity; small or hidden iframe interfaces may be difficult to access. Open the intended Copilot chat in its own tab, reload and retry when needed; tokens are not transferred across origins to the top frame. An existing compatible companion CaptureStore profile is an optional fallback. ISC4 never persists the token, copies it to the clipboard, logs it, retains chat templates, posts it to localhost or resets sign-in. Session use does not imply complete history access or resume deletion. See [usage](USAGE.md#m365-history-tools) and the [live-tenant read-only checklist](M365-BROWSER-3.1.3.md#live-tenant-read-only-acceptance--not-run), currently **NOT RUN**.
 
 **Prune all** uses one **Accept**, reads no conversation content and makes no backup. **Delete selected** keeps review, content-change checks, two confirmations and optional backup. Known-ID scope doesn't establish complete history. No other provider has deletion support. Local import doesn't undo server deletion.
 
@@ -48,8 +50,8 @@ bun run build
 uv run scripts/package-release.py
 ```
 
-Build outputs `dist/isc4-extension` plus the root JS/TXT compatibility pair. Packaging creates `dist/ISC4-Chat-Exporter-3.1.3-extension.zip`, `dist/ISC4-Chat-Exporter-3.1.3-full.zip`, JS/TXT copies and `dist/SHA256SUMS.txt`. It neither runs tests nor publishes anything. See [contributor instructions](../CONTRIBUTING.md); the [3.1.2 notes](ISC4-RELEASE-3.1.2.md) describe the preceding migration.
+Build outputs `dist/isc4-extension` plus the root JS/TXT compatibility pair. Packaging creates `dist/ISC4-Chat-Exporter-3.1.4-extension.zip`, `dist/ISC4-Chat-Exporter-3.1.4-full.zip`, JS/TXT copies and `dist/SHA256SUMS.txt`. It neither runs tests nor publishes anything. See [contributor instructions](../CONTRIBUTING.md); the [3.1.2 notes](ISC4-RELEASE-3.1.2.md) describe the preceding migration.
 
-Version 3.1.3 passed 300 module tests, 6 release-integrity tests, 32 unpacked-MV3/export checks and 35 M365 compatibility scenarios. Read [TEST-REPORT.md](../TEST-REPORT.md) and the [integration record](M365-BROWSER-3.1.3.md) for scope and evidence. Synthetic sockets and API responses do not verify live tenant behavior or deletion.
+Version 3.1.4 passed 318 module tests, 6 release-integrity tests, 35 unpacked-MV3/export checks and 35 M365 compatibility scenarios. Read the versioned [TEST-REPORT.md](../TEST-REPORT.md) and [integration record](M365-BROWSER-3.1.3.md). Synthetic sockets and API responses do not verify live tenant behavior or deletion. Live-tenant acceptance remains **NOT RUN**.
 
 Archives and local storage aren't encrypted and may include private raw content. Keep backups private. Notion and explicit asset downloads make network requests. ISC4 ships no SaveAI code, services or assets; ignored `4.5.1_0/` isn't a build input. The [MIT license](../LICENSE) and [third-party notices](../THIRD-PARTY-NOTICES.txt) preserve legal attribution for reused code.
