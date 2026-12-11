@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.1.4 - M365 session status and recovery, 2026-12-11
+
+- Show local browser-session readiness, expiry and rejection before explicit import, without displaying credentials or contacting Microsoft.
+- Guide recovery through a fresh socket and **Use browser session token**; keep sign-in checks and deletion reviews explicit.
+- Preserve rejected-token quarantine over account switches, suspend account-bound requests when a resolved identity disappears, and invalidate existing deletion guards.
+- Keep the newest successfully opened capture when an older socket opens late; retain the original opaque-token deadline.
+- Add synthetic MV3 recovery/expiry regressions and a live-tenant acceptance checklist whose live checks remain unrun.
+
 ## 3.1.3 - M365 browser session integration, 2026-12-11
 
 - Capture JWT and supported direct/RSA JWE credentials from opened M365 ChatHub sockets in page memory, using independently authored ISC4 code.

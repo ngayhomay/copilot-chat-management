@@ -55,11 +55,72 @@ test('native session accessor is immutable and repeated installation does not st
  assert.equal(installBrowserSessionCapture(h.env,{now:()=>NOW}),h.controller);
  assert.equal(h.env.WebSocket,wrapped);
  const descriptor=Object.getOwnPropertyDescriptor(h.env,'__ISC4_M365_SESSION__');
- assert.equal(descriptor.writable,false);assert.equal(descriptor.configurable,false);
+ assert.equal(descriptor.writable,false);assert.equal(descriptor.configurable,false);assert.equal(descriptor.enumerable,false);
  assert.equal(typeof h.env.__ISC4_M365_SESSION__,'function');
  assert.equal(h.env.__ISC4_M365_SESSION__(),null);
  assert.throws(()=>{h.env.__ISC4_M365_SESSION__=()=>({token:'forged'});},TypeError);
  h.open();assert.equal(h.env.__ISC4_M365_SESSION__().token,jwt());
+});
+
+test('native session status reports only an immutable state and retains expiry after clearing',()=>{
+ const h=harness(),token=jwe();
+ const descriptor=Object.getOwnPropertyDescriptor(h.env,'__ISC4_M365_SESSION_STATUS__');
+ assert.equal(descriptor.writable,false);assert.equal(descriptor.configurable,false);assert.equal(descriptor.enumerable,false);
+ assert.equal(typeof descriptor.value,'function');
+ assert.throws(()=>{h.env.__ISC4_M365_SESSION_STATUS__=()=>({state:'forged'});},TypeError);
+ const check=state=>{
+  for(const value of [h.controller.status(),h.env.__ISC4_M365_SESSION_STATUS__()]) {
+   assert.deepEqual(value,{state});assert(Object.isFrozen(value));assert.deepEqual(Object.keys(value),['state']);
+   const serialized=JSON.stringify(value);for(const secret of [token,OID,TID,'capturedAt','expiresAt','origin'])assert(!serialized.includes(secret));
+  }
+ };
+ check('waiting');h.create();check('waiting');h.open(socketUrl(token));check('ready');
+ h.tick(300000);assert.equal(h.controller.read(),null);check('expired');assert.equal(h.env.__ISC4_M365_SESSION__(),null);check('expired');
+ h.open();check('ready');assert.deepEqual(h.effects,[]);
+});
+
+test('native session status reports unavailable when observation cannot run',()=>{
+ const outside=harness({page:'https://example.test/chat'});
+ assert.deepEqual(outside.controller.status(),{state:'unavailable'});
+ for(const native of [undefined,function Native(){}]) {
+  const env={location:{href:'https://m365.cloud.microsoft/chat'},atob,TextDecoder};
+  Object.defineProperty(env,'WebSocket',{value:native,writable:false,configurable:false});
+  const controller=installBrowserSessionCapture(env,{now:()=>NOW});
+  assert.deepEqual(controller.status(),{state:'unavailable'});assert.equal(controller.read(),null);
+  assert.deepEqual(env.__ISC4_M365_SESSION_STATUS__(),{state:'unavailable'});
+ }
+ assert.deepEqual(installBrowserSessionCapture(null).status(),{state:'unavailable'});
+ const changed=harness();changed.open();changed.env.location.href='https://copilot.cloud.microsoft/chat';
+ assert.deepEqual(changed.controller.status(),{state:'unavailable'});assert.equal(changed.controller.read(),null);
+});
+
+test('legacy immutable session accessors get a safe status adapter without another socket wrapper',()=>{
+ let clock=NOW,value=null;
+ const NativeWebSocket=function NativeWebSocket(){};
+ const env={location:{href:'https://m365.cloud.microsoft/chat'},WebSocket:NativeWebSocket,atob,TextDecoder};
+ Object.defineProperty(env,'__ISC4_M365_SESSION__',{value:()=>{
+  if(value && clock-value.capturedAt>=300000)value=null;
+  return value;
+ },writable:false,configurable:false,enumerable:false});
+ const controller=installBrowserSessionCapture(env,{now:()=>clock});
+ assert.equal(env.WebSocket,NativeWebSocket);assert.deepEqual(controller.status(),{state:'waiting'});
+ value={token:jwt(),oid:OID,tid:TID,expiresAt:NOW+3600000,capturedAt:NOW,origin:'https://m365.cloud.microsoft',source:'websocket'};
+ assert.deepEqual(controller.status(),{state:'ready'});assert.equal(controller.read().token,jwt());
+ const captured=value;value=null;assert.deepEqual(controller.status(),{state:'waiting'});value=captured;
+ clock+=300000;assert.equal(controller.read(),null);value=null;
+ assert.deepEqual(controller.status(),{state:'expired'});assert.deepEqual(env.__ISC4_M365_SESSION_STATUS__(),{state:'expired'});
+ value={token:'secret',origin:'https://evil.example',capturedAt:clock,expiresAt:null};
+ assert.deepEqual(controller.status(),{state:'unavailable'});
+});
+
+test('separate bundles reuse native session status and preserve the original lifetime',async()=>{
+ const h=harness(),wrapped=h.env.WebSocket;h.open(socketUrl(jwe()));
+ const second=await import('../src/browser-session.js?status-reuse');
+ const reused=second.installBrowserSessionCapture(h.env,{now:()=>NOW+300000,maxAgeMs:900000});
+ assert.equal(h.env.WebSocket,wrapped);
+ // The first installation owns its clock and lifetime, including after a later bundle asks for more time.
+ assert.deepEqual(reused.status(),{state:'ready'});h.tick(300000);assert.equal(reused.read(),null);
+ assert.deepEqual(reused.status(),{state:'expired'});assert.deepEqual(h.env.__ISC4_M365_SESSION_STATUS__(),{state:'expired'});
 });
 
 test('native session capture accepts exact M365 HTTPS origins and both ChatHub paths',()=>{
@@ -144,7 +205,25 @@ test('native session capture drops credentials on origin changes and rechecks a 
 test('native JWT socket capture expires when its token reaches the validity margin',()=>{
  const h=harness(),token=jwt({exp:(NOW+60000)/1000});h.open(socketUrl(token));
  assert.equal(h.controller.read()?.token,token);
- h.tick(30001);assert.equal(h.controller.read(),null);
+ h.tick(30001);assert.equal(h.controller.read(),null);assert.deepEqual(h.controller.status(),{state:'expired'});
+});
+
+test('a late older socket open cannot replace a newer successful session',()=>{
+ const h=harness(),older=jwt({jti:'older'}),newer=jwt({jti:'newer'});
+ const socketA=h.create(socketUrl(older));h.tick(1000);const socketB=h.create(socketUrl(newer));
+ socketB.dispatchEvent(new Event('open'));const captured=h.controller.read();
+ h.tick(1000);socketA.dispatchEvent(new Event('open'));
+ assert.equal(h.controller.read().token,newer);assert.equal(h.controller.read().capturedAt,captured.capturedAt);
+ assert.deepEqual(h.controller.status(),{state:'ready'});
+});
+
+test('a newer failed socket does not suppress an older successful socket',()=>{
+ const h=harness(),older=jwt({jti:'older'}),newer=jwt({jti:'newer'});
+ const socketA=h.create(socketUrl(older));const socketB=h.create(socketUrl(newer));
+ socketB.dispatchEvent(new Event('error'));socketA.dispatchEvent(new Event('open'));
+ assert.equal(h.controller.read().token,older);assert.deepEqual(h.controller.status(),{state:'ready'});
+ const failed=h.create(socketUrl(jwt({jti:'failed-later'})));failed.dispatchEvent(new Event('error'));
+ assert.equal(h.controller.read().token,older);
 });
 
 test('native WebSocket wrapping preserves constructor arguments, subclassing and static constants',()=>{
