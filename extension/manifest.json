@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "ISC4 Chat Exporter",
-  "version": "3.1.2",
+  "version": "3.1.3",
   "description": "Local-first conversation library and readable Markdown, document and Notion export by minh8356.",
   "author": "minh8356",
   "minimum_chrome_version": "116",

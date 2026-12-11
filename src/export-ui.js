@@ -156,7 +156,7 @@ export function installExportUI(core) {
   }
   function setBusy(value) {
     state.busy = value;
-    for (const id of ["load-history", "check-auth", "list-profile", "compare-profiles", "test-no-thread", "inspect-list-result", "scan-page", "add-current", "export-selected", "export-visible", "export-all-review", "retry-failed", "import-button", "live-tab", "archive-tab", "delete-selected", "prune-all"]) {
+    for (const id of ["load-history", "check-auth", "import-browser-session", "list-profile", "compare-profiles", "test-no-thread", "inspect-list-result", "scan-page", "add-current", "export-selected", "export-visible", "export-all-review", "retry-failed", "import-button", "live-tab", "archive-tab", "delete-selected", "prune-all"]) {
       const node = shadow.getElementById(id);
       if (node) node.disabled = value;
     }
@@ -322,6 +322,18 @@ export function installExportUI(core) {
     } catch (error) {
       status("Sign-in check failed: " + friendlyError(error) + " Close the exporter, load an existing chat in Copilot, and complete any sign-in prompt before checking again.", true);
     } finally { setBusy(false); renderRows(); }
+  }
+  async function importBrowserSession() {
+    if (state.busy) return;
+    try {
+      const candidate = core.importBrowserSession();
+      status(candidate.expiresAt
+        ? "Browser session token is ready. Checking sign-in…"
+        : "Encrypted personal-account token imported into tab memory. Verifying with read-only Copilot requests…");
+      await checkAuthentication();
+    } catch (error) {
+      status("Browser session could not be used: " + friendlyError(error), true);
+    }
   }
   function authRecoveryHelp(box) {
     box.append(el("p", {class: "notice"},
@@ -1084,6 +1096,7 @@ export function installExportUI(core) {
     const network = el("div", {class: "row"});
     network.append(button("load-history", "Load history", loadHistory, "primary"),
       button("check-auth", "Check sign-in (read only)", checkAuthentication),
+      button("import-browser-session", "Use browser session token", importBrowserSession),
       button("compare-profiles", "Compare list profiles (read only)", () => compareProfiles()),
       button("test-no-thread", "Test without thread filter (read only)", () => compareProfiles(["no-thread-filter"])),
       button("inspect-list-result", "Inspect list result (local only)", showLocalListResult),

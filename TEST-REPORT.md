@@ -1,6 +1,45 @@
-# ISC4 Chat Exporter 3.1.2 — migration audit
+# ISC4 Chat Exporter 3.1.3 — M365 browser session integration
 
-## Current verification — 2026-11-30
+## Current verification — 2026-12-11
+
+- Pinned Bun 1.4.3 Windows build binary verified against its GitHub release
+  SHA-256, then frozen-lockfile install and build passed. Package, runtime,
+  manifest, generated userscript and extension agree on 3.1.3.
+- `node --test --test-reporter=tap tests/*.test.cjs`: **300/300 passed**,
+  no failures, cancellations or skips; Node 25.9.0 on Windows.
+- `uv run python -m unittest discover -s tests -p test_release.py`:
+  **6/6 passed**, including rejection of missing native capture build evidence.
+- `uv run tests/extension_checks.py`: **32/32 real unpacked-MV3/export checks
+  passed** after the final source build. Five M365 cases exercise native JWT,
+  native JWE, same-origin iframe, cross-origin iframe and companion fallback.
+  Each UI import performs GetChats/GetConversation GETs only; tokens and chat
+  templates are absent from logs and extension storage. Page storage stays
+  unchanged by capture/import.
+- `uv run tests/browser_225.py`: **35/35 M365 compatibility scenarios passed**.
+  Existing deletion/prune/archive behavior remains covered by synthetic APIs.
+- Native observer regressions cover scope/account/expiry/JWE validation,
+  encoded account paths, constructor/subclass preservation, original freshness,
+  no token persistence or forwarding. Frame regressions cover stale companion
+  hints, ambiguity, metadata-only results and navigation-pinned injection.
+- Core regressions cover explicit native/companion import, independent forged
+  metadata validation, typed MSAL cache discovery, companion-cache exclusion,
+  account changes, original opaque capture time and rejected-token replay.
+- Generated userscript syntax and extension syntax checks passed; JS/TXT copies
+  are byte-identical. `uv run scripts/package-release.py` verified **132 ZIP
+  entries and four release assets**, including the native capture bundle.
+  Packaging does not publish a release.
+- Donor source reviewed at `a81c91c6509d4c020fc24ec64aaab67cba798771`.
+  Native capture is independently authored ISC4 code; upstream AGPL source
+  is not bundled. See [the integration record](docs/M365-BROWSER-3.1.3.md).
+- All M365 sockets, credentials, provider APIs and Notion writes in tests are
+  synthetic. No live tenant token was read, exported or sent; live API behavior
+  and account-wide history completeness are not verified.
+
+Versioned summaries: `tests/release-evidence/3.1.3/`. Detailed local logs,
+downloads and screenshots: ignored `tests/browser-evidence/current/` and
+the local task checkpoint directory.
+
+## Historical 3.1.2 — migration audit, 2026-11-30
 
 - `bun install --frozen-lockfile` with Bun 1.4.3: passed. Build checks package,
   runtime and manifest version 3.1.2 before generating the extension/JS/TXT pair.

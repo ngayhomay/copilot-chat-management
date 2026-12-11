@@ -8,6 +8,7 @@ import { readCaptureResult } from "./capture-result.js";
 import { scanNotionSession } from "../src/notion-session.js";
 import { diagnoseCapturePage } from "../src/providers/diagnostics.js";
 import { loadChatGPTConversation } from "../src/providers/load-conversation.js";
+import { probeM365SessionFrame, chooseM365ManagementTarget } from "./m365-session-target.js";
 
 const library = createLibrary(chrome.storage.local);
 const notion = createNotionState({local: chrome.storage.local, session: chrome.storage.session, fetch: globalThis.fetch.bind(globalThis)});
@@ -72,9 +73,11 @@ async function handle(message) {
     }
     case "isc4.m365.manage": {
       const tab = await chrome.tabs.get(message.tabId);
-      if (!/^https:\/\/(?:m365\.cloud\.microsoft|copilot\.cloud\.microsoft|(?:www\.)?microsoft365\.com)\//.test(tab.url || "")) throw new Error("Open the intended M365 Copilot tab first.");
-      await chrome.scripting.executeScript({target: {tabId: tab.id}, world: "MAIN", files: ["m365-management.js"]});
-      return {};
+      if (matchProvider(tab.url || "")?.id !== "m365") throw new Error("Open the intended M365 Copilot tab first.");
+      const frames = await chrome.scripting.executeScript({target: {tabId: tab.id, allFrames: true}, world: "MAIN", func: probeM365SessionFrame});
+      const selected = chooseM365ManagementTarget(frames);
+      await chrome.scripting.executeScript({target: {tabId: tab.id, ...selected.target}, world: "MAIN", files: ["m365-management.js"]});
+      return {embedded: selected.embedded};
     }
     case "isc4.notion.configure": {
       return await notion.configure(message.token, message.parentPageId);

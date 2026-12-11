@@ -1,4 +1,4 @@
-export const EXPORTER_VERSION = "3.1.2";
+export const EXPORTER_VERSION = "3.1.3";
 export const PRODUCT_NAME = "ISC4 Chat Exporter";
 
 export const USERSCRIPT_HEADER = `// ==UserScript==
@@ -10,6 +10,7 @@ export const USERSCRIPT_HEADER = `// ==UserScript==
 // @license      MIT
 // @match        https://m365.cloud.microsoft/*
 // @match        https://copilot.cloud.microsoft/*
+// @match        https://m365.microsoft.com/*
 // @match        https://microsoft365.com/chat*
 // @match        https://www.microsoft365.com/chat*
 // @match        https://microsoft365.com/*/chat*

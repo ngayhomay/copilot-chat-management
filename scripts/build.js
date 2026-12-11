@@ -2,7 +2,7 @@ import { readFile, readdir, mkdir, copyFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { EXPORTER_VERSION, PRODUCT_NAME, USERSCRIPT_HEADER } from "../src/metadata.js";
-import { CAPTURE_MATCHES } from "../src/providers/registry.js";
+import { CAPTURE_MATCHES, providerForId } from "../src/providers/registry.js";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const pkg = JSON.parse(await readFile(root + "package.json", "utf8"));
@@ -51,15 +51,23 @@ if (!management.success) throw new AggregateError(management.logs, "M365 managem
 await Bun.write(extensionDir + "m365-management.js", await management.outputs[0].text());
 for (const file of ["workspace.html", "popup.html", "workspace.css"]) await copyFile(root + "extension/" + file, extensionDir + file);
 manifest.host_permissions = CAPTURE_MATCHES;
-manifest.content_scripts = [{matches: CAPTURE_MATCHES, js: ["observer.js"], run_at: "document_start", world: "MAIN"}];
+const m365Matches = providerForId("m365").hosts.map(host => `https://${host}/*`);
+manifest.content_scripts = [
+  {matches: CAPTURE_MATCHES, js: ["observer.js"], run_at: "document_start", world: "MAIN"},
+  {matches: m365Matches, js: ["m365-session.js"], run_at: "document_start", world: "MAIN", all_frames: true},
+];
 const observer = await Bun.build({entrypoints: [root + "src/providers/observer-entry.js"], target: "browser", format: "iife", sourcemap: "none", minify: false});
 if (!observer.success) throw new AggregateError(observer.logs, "Passive observer build failed.");
 await Bun.write(extensionDir + "observer.js", await observer.outputs[0].text());
+const session = await Bun.build({entrypoints: [root + "src/browser-session-entry.js"], target: "browser", format: "iife", sourcemap: "none", minify: false});
+if (!session.success) throw new AggregateError(session.logs, "M365 browser session capture build failed.");
+if (session.outputs.length !== 1) throw new Error("Expected one M365 browser session capture bundle.");
+await Bun.write(extensionDir + "m365-session.js", await session.outputs[0].text());
 await Bun.write(extensionDir + "manifest.json", JSON.stringify(manifest, null, 2) + "\n");
 for (const file of ["LICENSE", "THIRD-PARTY-NOTICES.txt"]) await copyFile(root + file, extensionDir + file);
 await mkdir(extensionDir + "licenses", {recursive: true});
 await copyFile(root + "licenses/KaTeX-LICENSE.txt", extensionDir + "licenses/KaTeX-LICENSE.txt");
-const outputPaths = ["background.js", "workspace.js", "popup.js", "m365-management.js", "observer.js", "manifest.json",
+const outputPaths = ["background.js", "workspace.js", "popup.js", "m365-management.js", "m365-session.js", "observer.js", "manifest.json",
   "workspace.html", "popup.html", "workspace.css", "LICENSE", "THIRD-PARTY-NOTICES.txt", "licenses/KaTeX-LICENSE.txt"]
   .map(path => "dist/isc4-extension/" + path).sort();
 const actualPaths = (await filesIn("dist/isc4-extension")).filter(path => path !== "dist/isc4-extension/build-info.json");

@@ -1,10 +1,10 @@
-# Sử dụng ISC4 Chat Exporter 3.1.2
+# Sử dụng ISC4 Chat Exporter 3.1.3
 
 ## Cài và nâng cấp
 
-Chạy `bun run build`, mở trang quản lý extensions của Chrome/Edge, bật Developer mode và Load unpacked `dist/isc4-extension`. Chrome tối thiểu 116 hoặc Chromium tương thích. Nếu dùng ZIP extension tạo cục bộ, giải nén trước. Chưa có tuyên bố phát hành 3.1.2 lên GitHub/store.
+Chạy `bun run build`, mở trang quản lý extensions của Chrome/Edge, bật Developer mode và Load unpacked `dist/isc4-extension`. Chrome tối thiểu 116 hoặc Chromium tương thích. Nếu dùng ZIP extension tạo cục bộ, giải nén trước. Build/đóng gói không tự phát hành 3.1.3 lên GitHub/store.
 
-Backup library trước khi cập nhật. Build lại, Reload extension và refresh tab chat. Tắt userscript exporter cũ trước khi mở **M365 history tools**, tránh hai bộ hook/UI. Nếu chỉ cần userscript M365 độc lập, cài root `ISC4-Chat-Exporter-3.1.2.user.js` hoặc dán toàn bộ `.txt` cùng tên vào Tampermonkey Editor, Save, chỉ bật một bản rồi refresh. Userscript không thay cho workspace đa nền tảng.
+Backup library trước khi cập nhật. Build lại, Reload extension và refresh tab chat. Tắt userscript exporter cũ trước khi mở **M365 history tools**, tránh hai bộ hook/UI. Nếu chỉ cần userscript M365 độc lập, cài root `ISC4-Chat-Exporter-3.1.3.user.js` hoặc dán toàn bộ `.txt` cùng tên vào Tampermonkey Editor, Save, chỉ bật một bản rồi refresh. Userscript không thay cho workspace đa nền tảng.
 
 ## Capture và chọn nội dung
 
@@ -62,6 +62,20 @@ chứa import, tạo token và browser discovery tùy chọn, không bắt buộ
 ## M365 history tools
 
 Đây là workflow riêng của M365 dùng phiên tài khoản hiện tại, không phải chức năng xóa của registry DOM. API thực tế còn phụ thuộc tenant/quyền và chưa được xác minh trên tenant thật.
+
+### Dùng token phiên browser
+
+ISC4 3.1.3 có observer riêng, không cần cài browser companion. Observer chạy từ lúc tài liệu M365 bắt đầu tải, cả trong iframe có origin được hỗ trợ; nó chỉ giữ `access_token` từ socket Microsoft ChatHub sau khi kết nối mở thành công. Đây là phiên sẵn có của tài khoản đã đăng nhập, không phải một luồng cấp token mới.
+
+1. Sau khi cài hoặc Reload extension, **reload tab M365 trước khi mở/gửi chat** để observer có mặt từ đầu.
+2. Mở một hội thoại Copilot bằng tài khoản cần quản lý, hoàn tất sign-in và gửi một tin nhắn bình thường để mở kết nối chat.
+3. Chọn tab đó trong ISC4, mở **M365 history tools**, rồi bấm **Use browser session token**. ISC4 kiểm tra origin, endpoint ChatHub và tài khoản, sau đó xác minh bằng request lịch sử chỉ-đọc.
+
+JWT phải có resource M365 phù hợp, `oid`/`tid` trùng tài khoản đang hoạt động và còn thời hạn sử dụng. JWE cá nhân hỗ trợ dạng direct/RSA nhưng không đọc được claims/expiry; cửa sổ 5 phút tính từ thời điểm capture gốc chỉ là giới hạn tuổi capture, không chứng minh thời hạn mật mã của token. Token bị API từ chối sẽ bị chặn dùng lại; đổi tài khoản yêu cầu lấy và kiểm tra phiên phù hợp. Kiểm tra thành công không chứng minh quyền liệt kê toàn bộ lịch sử và không tự chạy hoặc tiếp tục xóa.
+
+ISC4 ưu tiên token trong bộ nhớ trang. Nếu đã có profile tương thích `m365copilot.capture.v1` do companion khác tạo, nó có thể được dùng làm fallback sau cùng các kiểm tra; JWT chấp nhận nguồn WebSocket/fetch/XHR/MSAL đã xác nhận ChatHub, JWE chỉ chấp nhận nguồn WebSocket. ISC4 không chép token/profile vào extension storage, clipboard hoặc log, không giữ chat invocation template, không gửi localhost và không reset phiên đăng nhập.
+
+Khi mở history tools, extension chỉ nhận cờ có/không capture từ từng frame. Nó ưu tiên frame chính có capture, hoặc chọn duy nhất một document M365 có capture; nhiều ứng viên sẽ bị từ chối. Injection được chốt theo document ID để không rơi sang trang vừa điều hướng. Token vẫn nằm trong frame được chọn và frame đó phải nhận diện được tài khoản đang hoạt động. Nếu giao diện nằm trong iframe nhỏ/ẩn hoặc có nhiều frame giữ phiên, mở Copilot dự định dùng ở tab riêng, reload rồi thử lại; không có chuyển token xuyên origin lên frame chính.
 
 **Sao lưu:** mở M365 history tools, tải lịch sử hoặc scan page để lấy ID đã xuất hiện. Kiểm tra Scope, xuất Full backup/Review ZIP trước khi dọn nếu cần giữ dữ liệu. Với Review ZIP, giải nén toàn bộ rồi mở `report.html`. Giữ `backup.json`/raw, không chỉ Markdown; attachment có thể chỉ có metadata/link.
 

@@ -1,4 +1,4 @@
-# ISC4 Chat Exporter 3.1.2
+# ISC4 Chat Exporter 3.1.3
 
 **Thu thập hội thoại đang hiển thị, giữ thư viện cục bộ và xuất tài liệu dễ dùng lại.**
 
@@ -23,20 +23,20 @@ Nếu trang đã hiển thị hội thoại nhưng capture báo không thấy me
 **Diagnose capture** và gửi file JSON vừa tải. File chỉ có version và số đếm
 cấu trúc DOM, không có nội dung chat, URL hội thoại, token hoặc cookie.
 
-Nếu có gói `ISC4-Chat-Exporter-3.1.2-extension.zip` được tạo cục bộ, giải nén trước rồi Load unpacked thư mục chứa `manifest.json`. Tài liệu này không xác nhận 3.1.2 đã được publish trên GitHub hoặc cửa hàng extension.
+Nếu có gói `ISC4-Chat-Exporter-3.1.3-extension.zip` được tạo cục bộ, giải nén trước rồi Load unpacked thư mục chứa `manifest.json`. Build/đóng gói cục bộ không xác nhận 3.1.3 đã được publish trên GitHub hoặc cửa hàng extension.
 
 ### Nâng cấp và bản tương thích M365
 
 Backup library trước khi thay bản cài. Với extension unpacked, build lại và bấm **Reload** tại trang extensions; tải lại các tab hội thoại. Không xóa bản cài/storage nếu chưa giữ bản sao cần thiết.
 
-**Tắt userscript exporter cũ trước khi dùng M365 history tools trong extension**, tránh hai giao diện và hook trùng nhau. Bản userscript độc lập chỉ dành cho workflow M365 tương thích: `ISC4-Chat-Exporter-3.1.2.user.js` và `ISC4-Chat-Exporter-3.1.2.txt` ở root có nội dung giống hệt nhau. Trong Tampermonkey Editor, thay toàn bộ mã, Save và chỉ bật một bản. Sửa file trên ổ đĩa không tự cập nhật bản đã cài. Bản 2.3 được lưu lịch sử dưới `source/`, không còn là entrypoint chính.
+**Tắt userscript exporter cũ trước khi dùng M365 history tools trong extension**, tránh hai giao diện và hook trùng nhau. Bản userscript độc lập chỉ dành cho workflow M365 tương thích: `ISC4-Chat-Exporter-3.1.3.user.js` và `ISC4-Chat-Exporter-3.1.3.txt` ở root có nội dung giống hệt nhau. Trong Tampermonkey Editor, thay toàn bộ mã, Save và chỉ bật một bản. Sửa file trên ổ đĩa không tự cập nhật bản đã cài. Bản 2.3 được lưu lịch sử dưới `source/`, không còn là entrypoint chính.
 
 ## Phạm vi thu thập
 
 **Capture current tab** ở chế độ mặc định **Full chat (ChatGPT)** đọc API của hội thoại ChatGPT đang mở, không phụ thuộc
 DOM message đã render. Hiển thị nhánh `current_node`, giữ mapping các nhánh khác
 trong raw JSON và vẫn ghi history unknown. Không scan mọi conversation trong account.
-Xem [bản3.1.2](docs/ISC4-RELEASE-3.1.2.md). M365 vẫn có history tools riêng.
+Xem [bản 3.1.2](docs/ISC4-RELEASE-3.1.2.md). M365 vẫn có history tools riêng.
 
 Không còn nút full-load riêng. Chế độ **Visible snapshot only** chỉ dùng khi muốn
 lưu phần đang render và không được tự chọn khi API lỗi. Notion có một luồng chính:
@@ -58,7 +58,9 @@ Các adapter DOM lấy nội dung đã render: `messages: visible-only`, `histor
 
 ## M365 history tools là luồng riêng
 
-Nút này mở workflow quản lý M365 hiện có, không biến adapter DOM thành API full-history. **Prune all** chỉ có một **Accept**, không đọc nội dung và không backup. **Delete selected** giữ review, kiểm tra thay đổi, hai xác nhận và backup tùy chọn. Phạm vi known IDs không chứng minh toàn bộ lịch sử. Không provider nào khác có chức năng xóa. Xem [hướng dẫn](docs/USAGE.md) trước khi dùng.
+Nút này mở workflow quản lý M365 hiện có, không biến adapter DOM thành API full-history. Bản 3.1.3 có observer ISC4 riêng để giữ token từ kết nối ChatHub đã mở thành công trong bộ nhớ trang, không cần cài browser companion. Sau khi cài/nâng cấp, **reload tab M365 trước khi mở/gửi chat**, mở **M365 history tools** rồi bấm **Use browser session token** để kiểm tra phiên bằng request chỉ-đọc. Token phải khớp tài khoản đang hoạt động; JWT được kiểm tra resource và thời hạn, JWE opaque bị giới hạn theo thời điểm capture gốc trong 5 phút, không phải expiry đã giải mã. ISC4 không lưu token vào extension storage, clipboard hay log. Xem [cách dùng và giới hạn iframe](docs/USAGE.md#m365-history-tools).
+
+**Prune all** chỉ có một **Accept**, không đọc nội dung và không backup. **Delete selected** giữ review, kiểm tra thay đổi, hai xác nhận và backup tùy chọn. Phạm vi known IDs không chứng minh toàn bộ lịch sử. Không provider nào khác có chức năng xóa.
 
 ## Build và đóng gói cục bộ
 
@@ -68,9 +70,9 @@ bun run build
 uv run scripts/package-release.py
 ```
 
-Build tạo extension và hai file userscript ở root. Packager tạo `dist/ISC4-Chat-Exporter-3.1.2-extension.zip`, `dist/ISC4-Chat-Exporter-3.1.2-full.zip`, bản sao JS/TXT và `dist/SHA256SUMS.txt`. Đóng gói không chạy test và không publish. Xem [ghi chú 3.1.2](docs/ISC4-RELEASE-3.1.2.md) và [CONTRIBUTING.md](CONTRIBUTING.md).
+Build tạo extension và hai file userscript ở root. Packager tạo `dist/ISC4-Chat-Exporter-3.1.3-extension.zip`, `dist/ISC4-Chat-Exporter-3.1.3-full.zip`, bản sao JS/TXT và `dist/SHA256SUMS.txt`. Đóng gói không chạy test và không publish. Xem [CONTRIBUTING.md](CONTRIBUTING.md); [ghi chú 3.1.2](docs/ISC4-RELEASE-3.1.2.md) là lịch sử migration trước đó.
 
-Bản 3.1.2 đã qua 262 kiểm thử module, 5 kiểm thử integrity release, 27 kiểm tra MV3/export thật với dữ liệu giả lập và 35 ca M365 compatibility. Fixture không chứng minh capture, API hay xóa trên tenant thật. Xem [TEST-REPORT.md](TEST-REPORT.md) theo đúng phạm vi được ghi.
+Bản 3.1.3 đã qua 300 kiểm thử module, 6 kiểm thử integrity release, 32 kiểm tra MV3/export và 35 ca M365 compatibility. Xem [TEST-REPORT.md](TEST-REPORT.md) và [bản tích hợp browser session](docs/M365-BROWSER-3.1.3.md). Toàn bộ socket/API trong kiểm thử dùng dữ liệu giả lập; chưa xác minh tenant thật.
 
 ## Dữ liệu và giấy phép
 
