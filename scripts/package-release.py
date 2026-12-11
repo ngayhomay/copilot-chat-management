@@ -47,6 +47,8 @@ def verify_build(root: Path, version: str) -> None:
                 raise SystemExit(f'Stale or changed build file: {name}. Run bun run build.')
     if set(info['inputs']) != build_input_paths(root):
         raise SystemExit('Build source inventory changed. Run bun run build.')
+    if 'dist/isc4-extension/m365-session.js' not in info['outputs']:
+        raise SystemExit('M365 session capture build evidence missing. Run bun run build.')
     actual_outputs = {p.relative_to(root).as_posix() for p in extension.rglob('*') if p.is_file() and p.name != 'build-info.json'}
     actual_outputs.update({f'ISC4-Chat-Exporter-{version}.user.js', f'ISC4-Chat-Exporter-{version}.txt'})
     if set(info['outputs']) != actual_outputs:

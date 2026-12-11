@@ -4,6 +4,10 @@ export const CopilotCore = (() => {
   "use strict";
   const BASE = "https://substrate.office.com/m365Copilot";
   const PROFILE_STORAGE_KEY = "m365ce.listRequestProfile.v1";
+  // Read the companion's documented page-origin capture only after an
+  // explicit user action. Never copy its chat invocation template/profile.
+  const BROWSER_SESSION_STORAGE_KEY = "m365copilot.capture.v1";
+  const BROWSER_SESSION_SOURCES = new Set(["websocket-url", "fetch-header", "xhr-header", "msal-cache"]);
   const RESULT_CODES = new Set(["success", "ok", "succeeded", "unauthorized", "unauthenticated", "accessdenied", "forbidden", "notfound", "usernotfound", "conversationnotfound", "resourcenotfound", "invalidrequest", "invalidargument", "badrequest", "notsupported", "unlicensed", "licenserequired", "error", "failure", "failed", "throttled", "toomanyrequests", "invalidtoken", "tokenexpired", "interactionrequired", "loginrequired", "internalservererror", "unknownerror", "pending", "inprogress", "nocontent", "other", "absent", "multiple"]);
   const DEFAULT_CLIENT = "c0ab8ce9-e9a0-42e7-b064-33d422df41f1";
   const AUDIENCES = new Set(["https://substrate.office.com/sydney", "https://substrate.office.com"]);
@@ -468,6 +472,102 @@ export const CopilotCore = (() => {
       return result;
     }
 
+    function importBrowserSession() {
+      const active = refreshIdentity();
+      if (diag.identityAmbiguous || !active || !identityKey(active)) {
+        throw makeError("Open the intended signed-in M365 Copilot account first. Browser-session import requires a verified active account.", "ACCOUNT_UNVERIFIED");
+      }
+      let profile, source = "browser-session-native";
+      try {
+        const session = typeof env.__ISC4_M365_SESSION__ === "function" ? env.__ISC4_M365_SESSION__() : null;
+        if (session != null) {
+          // MAIN-world data remains untrusted. Apply the same independent
+          // identity, resource and lifetime checks to native and companion data.
+          profile = {accessToken: session.token, tokenSource: "websocket-url", endpointConfirmed: true,
+            endpoint: `wss://substrate.office.com/m365Copilot/Chathub/${cleanId(session.oid)}@${cleanId(session.tid)}`,
+            origin: session.origin, capturedAt: Number.isFinite(session.capturedAt) ? new Date(session.capturedAt).toISOString() : "",
+            claims: {oid: session.oid, tid: session.tid}};
+        }
+      } catch { throw makeError("The captured browser session is unavailable. Reload the signed-in M365 tab and open a Copilot chat.", "BROWSER_SESSION_UNAVAILABLE"); }
+      if (!profile) {
+        source = "browser-session-companion";
+        let raw;
+        try { raw = env.localStorage?.getItem(BROWSER_SESSION_STORAGE_KEY); }
+        catch { throw makeError("The M365 page session is not accessible. Reload the signed-in M365 tab and try again.", "BROWSER_SESSION_UNAVAILABLE"); }
+        if (typeof raw !== "string" || !raw || raw.length > 256_000) {
+          throw makeError("No recent browser session was captured. Reload this M365 tab after installing ISC4, open a Copilot chat, send a message, then try again.", "BROWSER_SESSION_MISSING");
+        }
+        profile = jsonParse(raw);
+      }
+      if (!isObj(profile) || typeof profile.accessToken !== "string" || profile.accessToken.length < 40 || profile.accessToken.length > 16_384 ||
+          !BROWSER_SESSION_SOURCES.has(profile.tokenSource) || profile.endpointConfirmed !== true) {
+        throw makeError("The M365 companion capture is incomplete or was not confirmed by a Copilot chat session.", "BROWSER_SESSION_INVALID");
+      }
+      let pageUrl, endpointUrl;
+      try { pageUrl = new URL(env.location?.href); endpointUrl = new URL(profile.endpoint); }
+      catch { throw makeError("The captured M365 chat endpoint is invalid.", "BROWSER_SESSION_INVALID"); }
+      const supportedPage = ["m365.cloud.microsoft", "copilot.cloud.microsoft", "m365.microsoft.com", "microsoft365.com", "www.microsoft365.com"].includes(pageUrl.hostname);
+      let path;
+      try { path = decodeURIComponent(endpointUrl.pathname).match(/^\/m365Copilot\/Chathub(?:V2)?\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})@([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\/?$/i); } catch { /* Malformed URL encoding is rejected below. */ }
+      if (!supportedPage || pageUrl.protocol !== "https:" || pageUrl.port || pageUrl.username || pageUrl.password || profile.origin !== pageUrl.origin ||
+          endpointUrl.protocol !== "wss:" || endpointUrl.hostname !== "substrate.office.com" || endpointUrl.port ||
+          endpointUrl.username || endpointUrl.password || endpointUrl.hash ||
+          [...endpointUrl.searchParams.keys()].some(key => /token|authorization|cookie/i.test(key)) || !path) {
+        throw makeError("The captured session does not match this M365 Copilot tab or its protected chat endpoint.", "BROWSER_SESSION_SCOPE_MISMATCH");
+      }
+      const [, socketOid, socketTid] = path;
+      const oid = cleanId(socketOid), tid = cleanId(socketTid);
+      const storedClaims = isObj(profile.claims) ? profile.claims : {};
+      if (!oid || !tid || identityKey(active) !== identityKey({localAccountId: oid, tenantId: tid}) ||
+          storedClaims.oid && !same(cleanId(storedClaims.oid), oid) || storedClaims.tid && !same(cleanId(storedClaims.tid), tid)) {
+        throw makeError("The captured session belongs to a different M365 Copilot account. Nothing was imported.", "BROWSER_SESSION_ACCOUNT_MISMATCH");
+      }
+      const capturedAt = Date.parse(profile.capturedAt || "");
+      if (!Number.isFinite(capturedAt) || capturedAt > now() + 30_000 || now() - capturedAt > opaqueMaxAgeMs) {
+        throw makeError("The captured M365 session is stale. Open the chat, send a message, then retry the import.", "BROWSER_SESSION_EXPIRED");
+      }
+
+      const token = profile.accessToken;
+      const jwt = /^[\w-]+\.[\w-]+\.[\w-]+$/.test(token) ? jwtPayload(token) : null;
+      let expiresAt = null;
+      if (jwt) {
+        expiresAt = expiryOf(jwt);
+        if (!isObj(jwt) || !hasAudience(jwt.aud) || !cleanId(jwt.oid) || !cleanId(jwt.tid) ||
+            !same(cleanId(jwt.oid), oid) || !same(cleanId(jwt.tid), tid) ||
+            typeof jwt.exp !== "number" || !Number.isFinite(jwt.exp) || expiresAt === null || expiresAt <= now() + 30_000 ||
+            jwt.nbf !== undefined && (typeof jwt.nbf !== "number" || !Number.isFinite(jwt.nbf) || expiry(jwt.nbf) > now() + 30_000) ||
+            storedClaims.aud && !hasAudience(storedClaims.aud) ||
+            storedClaims.exp && expiry(storedClaims.exp) !== expiresAt) {
+          throw makeError("The captured token has the wrong resource, account, or expiry for ISC4's M365 history requests.", "BROWSER_SESSION_TOKEN_REJECTED");
+        }
+      } else {
+        // A personal-account JWE has no client-verifiable audience, signature
+        // payload, identity, or expiry; accept only the fresh confirmed ChatHub
+        // capture and the same oid/tenant as the signed-in page identity.
+        let header;
+        try { header = jsonParse(decoder.decode(bytes64(token.split(".")[0]))); } catch { header = null; }
+        const key = token.split(".")[1];
+        const supportedKey = header?.alg === "dir" && key === "" || ["RSA-OAEP", "RSA-OAEP-256"].includes(header?.alg) && /^[\w-]+$/.test(key || "");
+        if (!/^ey[\w-]+\.[\w-]*\.[\w-]+\.[\w-]+\.[\w-]+$/.test(token) ||
+            profile.tokenSource !== "websocket-url" || !supportedKey ||
+            !["A128GCM", "A192GCM", "A256GCM", "A128CBC-HS256", "A192CBC-HS384", "A256CBC-HS512"].includes(header?.enc) ||
+            storedClaims.oid && !same(cleanId(storedClaims.oid), oid) ||
+            storedClaims.tid && !same(cleanId(storedClaims.tid), tid)) {
+          throw makeError("The captured M365 token format is not supported by ISC4.", "BROWSER_SESSION_TOKEN_REJECTED");
+        }
+      }
+
+      const principal = jwt?.preferred_username || jwt?.upn || storedClaims.upn;
+      const candidate = {token, localAccountId: oid, tenantId: tid,
+        userPrincipalName: typeof principal === "string" ? principal : null,
+        headers: {}, source, expiresAt, seenAt: capturedAt};
+      if (!acceptAuth(candidate)) {
+        throw makeError("This M365 session was already rejected and cannot be reused. Capture a fresh Copilot session.", "BROWSER_SESSION_REJECTED");
+      }
+      addLog({kind: "event", operation: "GetChats", event: "browser-session-imported", outcome: "in-memory-only", source});
+      return {source: candidate.source, expiresAt, accountVerified: true};
+    }
+
     function acceptAuth(candidate, {operation, hostRequest = false, startedEpoch = -1} = {}) {
       if (!candidate) return false;
       const rejected = rejectedAuth.get(candidate.token);
@@ -481,7 +581,7 @@ export const CopilotCore = (() => {
       if (operation) operations.add(operation);
       if (existing >= 0) captured.splice(existing, 1);
       captured.push({...candidate, operations: [...operations]});
-      diag.authState = candidate.source === "exporter-successful-request" ? "request-success" : "observed-success"; diag.authRecoveryNeeded = false;
+      diag.authState = candidate.source === "exporter-successful-request" ? "request-success" : candidate.source.startsWith("browser-session-") ? "session-imported" : "observed-success"; diag.authRecoveryNeeded = false;
       if (captured.length > 8) captured.shift();
       emit({ type: "auth", source: candidate.source });
       return true;
@@ -523,6 +623,10 @@ export const CopilotCore = (() => {
         return;
       }
       if (auth && !observation) {
+        // Exporter reads can confirm acceptance, but cannot renew the lifetime
+        // of an opaque credential captured earlier in this tab.
+        const previous = captured.find(candidate => candidate.token === auth.token);
+        if (auth.expiresAt === null && previous) auth.seenAt = previous.seenAt;
         auth.source = "exporter-successful-request";
         // A synthetic request profile must not become default headers for other reads.
         auth.headers = {...auth.headers}; delete auth.headers["x-scenario"]; delete auth.headers["x-variants"];
@@ -684,7 +788,11 @@ export const CopilotCore = (() => {
         try {
           const store = env[name];
           for (let i = 0; store && i < Math.min(store.length, 6000); i++) {
-            const key = store.key(i), raw = store.getItem(key);
+            const key = store.key(i);
+            // Companion captures must pass explicit origin/account/freshness
+            // checks; never let them masquerade as generic MSAL cache entries.
+            if (key === BROWSER_SESSION_STORAGE_KEY) continue;
+            const raw = store.getItem(key);
             if (typeof raw !== "string" || raw.length < 10 || raw.length > 2_000_000) continue;
             const value = jsonParse(raw);
             if (value !== null) entries.push({ key, value, storage: name });
@@ -714,7 +822,7 @@ export const CopilotCore = (() => {
     function cacheCandidate(entry, cacheKey) {
       if (!isObj(entry)) return null;
       const type = String(entry.credentialType || entry.credential_type || "").toLowerCase();
-      if (type && !type.startsWith("accesstoken")) return null;
+      if (!type.startsWith("accesstoken")) return null;
       if (/refreshtoken|idtoken/i.test(cacheKey) && !/accesstoken/i.test(cacheKey)) return null;
       const token = entry.secret || entry.accessToken;
       if (typeof token !== "string" || !token) return null;
@@ -1343,6 +1451,7 @@ export const CopilotCore = (() => {
       getCachedConversation(id) { refreshIdentity(); return conversations.get(id) || null; },
       discoverDOM,
       getAuth,
+      importBrowserSession,
       getAccountGuard,
       assertAccountGuard,
       canAttemptDelete,

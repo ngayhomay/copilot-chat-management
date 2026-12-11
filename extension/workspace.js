@@ -151,8 +151,9 @@ action("capture-diagnostics", async () => {
 });
 action("manage-m365", async () => {
   const tabId = Number($("source-tab").value); if (!tabId) throw new Error("Choose the intended M365 tab first.");
-  await tabPermission(tabId); await rpc("isc4.m365.manage", {tabId}); await chrome.tabs.update(tabId, {active: true});
-  status("M365 history tools opened in the selected tab. Deletion requires its existing review/Accept workflow.");
+  await tabPermission(tabId); const {embedded} = await rpc("isc4.m365.manage", {tabId}); await chrome.tabs.update(tabId, {active: true});
+  status(embedded ? "M365 history tools opened inside the Copilot frame. Expand that frame if needed to use the tools." :
+    "M365 history tools opened in the selected tab. Deletion requires its existing review/Accept workflow.");
 });
 action("refresh-tabs", refreshTabs);
 $("source-tab").addEventListener("change", updateCount);

@@ -21,6 +21,7 @@ class ReleaseEvidenceTests(unittest.TestCase):
         paths = ['package.json', 'bun.lock', 'LICENSE', 'THIRD-PARTY-NOTICES.txt',
                  'scripts/build.js', 'scripts/package-release.py', 'src/main.js', 'extension/manifest.json',
                  'licenses/KaTeX-LICENSE.txt', 'dist/isc4-extension/background.js',
+                 'dist/isc4-extension/m365-session.js',
                  f'ISC4-Chat-Exporter-{self.version}.user.js', f'ISC4-Chat-Exporter-{self.version}.txt']
         for name in paths:
             self.write(name, name)
@@ -65,6 +66,14 @@ class ReleaseEvidenceTests(unittest.TestCase):
             release.verify_build(self.root, '9.9.9')
         self.info_path.unlink()
         with self.assertRaisesRegex(SystemExit, 'missing or invalid'):
+            release.verify_build(self.root, self.version)
+
+    def test_missing_session_capture_evidence_is_rejected(self):
+        name = 'dist/isc4-extension/m365-session.js'
+        del self.info['outputs'][name]
+        (self.root / name).unlink()
+        self.save_info()
+        with self.assertRaisesRegex(SystemExit, 'M365 session capture build evidence missing'):
             release.verify_build(self.root, self.version)
 
     def test_unsafe_path_and_invalid_hash_are_rejected(self):

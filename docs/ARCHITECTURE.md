@@ -1,4 +1,4 @@
-# Kiến trúc ISC4 Chat Exporter 3.1.2
+# Kiến trúc ISC4 Chat Exporter 3.1.3
 
 ISC4 thuộc minh8356, GitHub ngayhomay. Bản chính là MV3 extension với workspace/sidepanel ở origin riêng. Userscript M365 là artifact tương thích. Không có backend chuyển đổi hay đồng bộ của ISC4; Notion và assets chỉ dùng request có chủ đích.
 
@@ -27,7 +27,9 @@ M365 history tools -> workflow M365 riêng -> API Microsoft
 | `src/notion.js` | Đọc Markdown/tạo page bằng API Notion chính thức, báo thiếu dữ liệu |
 | `extension/background.js` | RPC tin cậy, permissions, storage, capture injection, token Notion phiên và asset retrieval |
 | `extension/workspace.js` | Library, chọn message, thứ tự/gộp, import/export, preview, theme và Notion |
-| `src/main.js` và các core M365 | Workflow tương thích: API/auth/discovery, archive v1, review và xóa |
+| `src/browser-session.js` | Observer độc lập: token từ socket ChatHub đã mở, giữ trong bộ nhớ frame M365 |
+| `extension/m365-session-target.js` | Probe cờ có capture, chọn document M365 và chốt injection bằng document ID |
+| `src/main.js` và các core M365 | Workflow tương thích: API/auth/discovery, dùng token browser session, archive v1, review và xóa |
 
 Library dùng khóa `isc4.library.v1`, lưu thứ tự rõ và raw snapshot. Metadata thay đổi tạo snapshot mới; capturedAt riêng lẻ không tạo bản trùng. Snapshot v1 giữ ID khi nâng cấp, hash collision không ghi đè hoặc bỏ dữ liệu khác. Collection lồng nhau giữ origin gốc và khử trùng theo provider/document/message ID. Dữ liệu storage sai schema hoặc trùng ID bị chặn, không tự reset.
 
@@ -62,11 +64,17 @@ Registry gồm ChatGPT, Claude, Gemini, DeepSeek, Grok, Microsoft Copilot, Micro
 
 `CopilotCore` quản lý xác thực, discovery và giao thức Microsoft; `ArchiveCore` giữ schema v1/raw/integrity. `DeleteCore` quản lý selected direct/backup với review trên 10 records, kiểm tra thay đổi và hai xác nhận. `QuickPruneCore` chốt tập ID, một Accept, không đọc nội dung hay backup. `ExportUI` điều phối giao diện riêng.
 
+`src/browser-session.js` là mã ISC4 độc lập, không sao chép interceptor AGPL của project tham khảo. Build đăng ký observer MAIN-world từ `document_start`, `all_frames` chỉ trên năm host M365 đã có quyền: `m365.cloud.microsoft`, `copilot.cloud.microsoft`, `m365.microsoft.com`, `microsoft365.com`, `www.microsoft365.com`. Observer chỉ đọc `access_token` trên URL `wss://substrate.office.com/m365Copilot/Chathub/{oid}@{tid}` hoặc đường dẫn `ChathubV2` tương ứng sau sự kiện socket `open`; nó không đọc invocation/chat template, fetch/XHR hay cookie để tạo capture native. JWT được kiểm tra resource/account/expiry; JWE hỗ trợ direct và RSA, giới hạn theo tuổi capture gốc 5 phút vì không đọc được expiry. Token giữ trong closure của frame.
+
+**Use browser session token** là thao tác UI chủ động: core ưu tiên capture native, fallback profile companion `m365copilot.capture.v1` đã có trong page storage, kiểm tra độc lập origin, endpoint, account, freshness và định dạng token rồi chạy xác minh lịch sử chỉ-đọc. Fallback JWT nhận nguồn WebSocket/fetch/XHR/MSAL đã xác nhận ChatHub; JWE chỉ nhận WebSocket. Credential chỉ vào bộ nhớ `CopilotCore`; log không có giá trị token, và ISC4 không ghi token vào extension storage/clipboard, không gửi localhost hay reset sign-in. Dữ liệu MAIN-world không phải bằng chứng mật mã; API vẫn quyết định khả năng dùng token.
+
+`probeM365SessionFrame` trả cờ hỗ trợ/có capture, không trả token, profile, URL hay danh tính cho background. Chọn frame chính có capture trước, nếu không thì chọn document có capture duy nhất; nhiều ứng viên bị chặn. Injection dùng document ID để thất bại nếu tài liệu đã đổi. Frame được chọn phải nhận diện được tài khoản; iframe nhỏ/ẩn có thể làm UI khó truy cập, và không có chuyển token xuyên origin lên frame chính. Reload tab M365 sau cài/nâng cấp trước khi mở/gửi chat để observer bắt đầu đúng thời điểm.
+
 Prune bỏ qua bộ lọc/lựa chọn, known IDs không chứng minh toàn bộ tài khoản. Hai luồng giữ account guard, gửi tuần tự, Stop after current và không tự replay POST lỗi/không rõ. API accepted không chứng minh độc lập dữ liệu biến mất khỏi mọi hệ thống Microsoft. Import cục bộ không hoàn tác xóa. Không mở rộng xóa sang các provider khác.
 
 ## Build, provenance và bằng chứng
 
-`scripts/build.js` đối chiếu package/runtime/manifest rồi build thành `dist/isc4-extension`, root `ISC4-Chat-Exporter-3.1.2.user.js` và `.txt` giống hệt. `build-info.json` giữ SHA-256 đầu vào/đầu ra, không timestamp. `scripts/package-release.py` từ chối source/bundle thay đổi sau build, file thêm/thiếu và fingerprint sai trước khi đóng ZIP; kiểm tra identity/version, từng entry và checksum. Không chạy test hay publish.
+`scripts/build.js` đối chiếu package/runtime/manifest rồi build thành `dist/isc4-extension`, root `ISC4-Chat-Exporter-3.1.3.user.js` và `.txt` giống hệt. `build-info.json` giữ SHA-256 đầu vào/đầu ra, không timestamp. `scripts/package-release.py` từ chối source/bundle thay đổi sau build, file thêm/thiếu và fingerprint sai trước khi đóng ZIP; kiểm tra identity/version, từng entry và checksum. Không chạy test hay publish.
 
 `source/` giữ userscript lịch sử, không phải đầu vào build. `4.5.1_0/` bị ignore; ISC4 không ship code/services/assets SaveAI. LICENSE/notices giữ attribution pháp lý của mã tái sử dụng, không phải branding UI.
 

@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.1.3 - M365 browser session integration, 2026-12-11
+
+- Capture JWT and supported direct/RSA JWE credentials from opened M365 ChatHub sockets in page memory, using independently authored ISC4 code.
+- Add **Use browser session token** to the existing M365 history tools; validate the current account, resource and lifetime before read-only verification.
+- Retain explicit compatibility with the upstream page CaptureStore format, while excluding it from automatic cache discovery.
+- Select the owning M365 document using credential-free frame probes and document-ID injection; reject ambiguous candidates and ignore stale companion hints.
+- Keep opaque-token freshness tied to its original capture and preserve 401 quarantine, account guards and existing deletion confirmations.
+- Build and verify the new capture bundle, expand native/iframe/MV3 regressions, and document installation and supported scope in [the integration record](docs/M365-BROWSER-3.1.3.md).
+
 ## 3.1.2 - migration audit, 2026-11-30
 
 - Enforce visible-only DOM capture and reject navigation/ChatGPT identity mismatches.

@@ -2,8 +2,182 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {webcrypto}=require('node:crypto');
+const {installBrowserSessionCapture}=require('../src/browser-session.js');
 const {ArchiveCore,DeleteCore,QuickPruneCore,NOW,OID,TID,CLIENT,id,jwt,raw,list,json,fault,harness,deletionHarness,rows}=require('./helpers.cjs');
 const authError=e=>e.code==='AUTHENTICATION_REQUIRED' && e.httpStatus===401;
+const companionEndpoint=(oid=OID,tid=TID)=>'wss://substrate.office.com/m365Copilot/Chathub/'+oid+'@'+tid+'?scenario=OfficeWeb';
+function companionProfile(token,overrides={}) {
+ let decoded={};
+ if(token.split('.').length===3){try{decoded=JSON.parse(Buffer.from(token.split('.')[1],'base64url').toString());}catch{}}
+ return {accessToken:token,tokenSource:'websocket-url',endpoint:companionEndpoint(),endpointConfirmed:true,
+  origin:'https://m365.cloud.microsoft',capturedAt:new Date(NOW).toISOString(),
+  claims:{oid:OID,tid:TID,...(decoded.aud?{aud:decoded.aud}:{}),...(decoded.exp?{exp:decoded.exp}:{})},
+  invocationTemplate:{prompt:'PRIVATE_COMPANION_CHAT_TEMPLATE'},...overrides};
+}
+function companion(h,token,overrides={}) {
+ h.env.localStorage.setItem('m365copilot.capture.v1',JSON.stringify(companionProfile(token,overrides)));
+}
+function nativeSession(h,token,oid=OID,tid=TID){
+ h.env.WebSocket=class extends EventTarget{constructor(url){super();this.url=url;}};
+ installBrowserSessionCapture(h.env,{now:()=>NOW});
+ const socket=new h.env.WebSocket(companionEndpoint(oid,tid)+'&access_token='+encodeURIComponent(token));
+ socket.dispatchEvent(new Event('open'));
+}
+
+test('ISC4 native socket capture imports explicitly and makes only validated same-account history reads',async()=>{
+ const token=jwt('native'),h=harness();nativeSession(h,token);
+ await assert.rejects(h.core.getAuth(),error=>error.code==='NO_USABLE_AUTH');
+ const result=h.core.importBrowserSession();assert.equal(result.source,'browser-session-native');
+ assert.equal(h.core.diagnostics().authState,'session-imported');
+ assert.deepEqual((await h.core.getAuth()).operations,[]);
+ await h.core.fetchChats();assert.equal(h.calls.at(-1).token,token);assert.equal(h.calls.at(-1).method,'GET');
+ assert.equal(h.env.localStorage.length,0);assert.equal(h.env.sessionStorage.length,0);
+ assert(!JSON.stringify(h.core.getLogSnapshot()).includes(token));
+});
+test('native session uses the current account and cannot replace it with another socket account',()=>{
+ const h=harness(),other='33333333-3333-4333-8333-333333333333';
+ nativeSession(h,jwt('native-other',{oid:other}),other);
+ assert.throws(()=>h.core.importBrowserSession(),error=>error.code==='BROWSER_SESSION_ACCOUNT_MISMATCH');
+ assert.equal(h.core.diagnostics().capturedAuthCount,0);
+});
+test('native credential accessor is independently validated before any network call',()=>{
+ for(const [changes,code] of [
+  [{token:jwt('native-graph',{aud:'https://graph.microsoft.com'})},'BROWSER_SESSION_TOKEN_REJECTED'],
+  [{origin:'https://evil.example'},'BROWSER_SESSION_SCOPE_MISMATCH'],
+  [{capturedAt:NOW-300001},'BROWSER_SESSION_EXPIRED'],
+  [{token:'not-a-valid-native-token'.repeat(3)},'BROWSER_SESSION_TOKEN_REJECTED']
+ ]){
+  const h=harness();h.env.__ISC4_M365_SESSION__=()=>({token:jwt('native-shape'),oid:OID,tid:TID,origin:'https://m365.cloud.microsoft',capturedAt:NOW,...changes});
+  assert.throws(()=>h.core.importBrowserSession(),error=>error.code===code);assert.equal(h.calls.length,0);
+ }
+});
+test('native and companion imports are cleared when the active account changes',async()=>{
+ for(const kind of ['native','companion']){
+  const h=harness();if(kind==='native')nativeSession(h,jwt(kind));else companion(h,jwt(kind));
+  h.core.importBrowserSession();const guard=await h.core.getAccountGuard();
+  h.setIdentity({objectId:'33333333-3333-4333-8333-333333333333',tenantId:TID});
+  await assert.rejects(h.core.getAuth(),error=>error.code==='NO_USABLE_AUTH');
+  await assert.rejects(h.core.assertAccountGuard(guard),error=>error.code==='ACCOUNT_GUARD_INVALID');
+  assert.equal(h.core.diagnostics().capturedAuthCount,0);
+ }
+});
+
+test('explicit companion import reads only a fresh same-account Sydney JWT into tab memory',async()=>{
+ const token=jwt('companion'),h=harness();companion(h,token);
+ const result=h.core.importBrowserSession();
+ assert.equal(result.accountVerified,true);assert.equal(result.source,'browser-session-companion');
+ const auth=await h.core.getAuth();assert.equal(auth.token,token);assert.equal(auth.source,'browser-session-companion');
+ assert.equal(auth.invocationTemplate,undefined);assert.equal(auth.expiry,undefined);
+ await h.core.fetchChats();
+ assert.equal(h.calls.at(-1).method,'GET');assert.equal(h.calls.at(-1).token,token);
+ const evidence=JSON.stringify(h.core.getLogSnapshot());assert(!evidence.includes(token));assert(!evidence.includes('PRIVATE_COMPANION_CHAT_TEMPLATE'));
+});
+test('companion page storage cannot bypass explicit import validation through generic cache scanning',async()=>{
+ const h=harness();
+ companion(h,jwt('unvalidated-cache'),{origin:'https://evil.example',endpoint:'https://evil.example/token',endpointConfirmed:false,
+  capturedAt:new Date(NOW-600000).toISOString()});
+ await assert.rejects(h.core.getAuth(),error=>error.code==='NO_USABLE_AUTH');
+ assert.equal(h.core.diagnostics().capturedAuthCount,0);
+});
+test('generic cache scan ignores token-shaped page values without an MSAL access-token type',async()=>{
+ const h=harness();
+ h.env.localStorage.setItem('arbitrary-page-state',JSON.stringify({accessToken:jwt('not-an-msal-entry')}));
+ await assert.rejects(h.core.getAuth(),error=>error.code==='NO_USABLE_AUTH');
+});
+test('compatible companion token sources import only after confirmed endpoint and token validation',()=>{
+ for(const tokenSource of ['websocket-url','fetch-header','xhr-header','msal-cache']){
+  const h=harness();companion(h,jwt(tokenSource),{tokenSource});
+  assert.equal(h.core.importBrowserSession().source,'browser-session-companion',tokenSource);
+ }
+});
+test('companion import rejects wrong resource, identity, origin and unconfirmed chat hub',()=>{
+ for(const [name,token,changes,code] of [
+  ['wrong audience',jwt('graph',{aud:'https://graph.microsoft.com'}),{},'BROWSER_SESSION_TOKEN_REJECTED'],
+  ['wrong token tenant',jwt('tenant',{tid:'99999999-9999-4999-8999-999999999999'}),{},'BROWSER_SESSION_TOKEN_REJECTED'],
+  ['wrong socket account',jwt('socket'),{endpoint:companionEndpoint('33333333-3333-4333-8333-333333333333')},'BROWSER_SESSION_ACCOUNT_MISMATCH'],
+  ['wrong page origin',jwt('origin'),{origin:'https://copilot.microsoft.com'},'BROWSER_SESSION_SCOPE_MISMATCH'],
+  ['unconfirmed websocket',jwt('unconfirmed'),{endpointConfirmed:false},'BROWSER_SESSION_INVALID'],
+  ['token in saved endpoint',jwt('query'),{endpoint:companionEndpoint()+'&access_token=leaked'},'BROWSER_SESSION_SCOPE_MISMATCH'],
+ ]){
+  const h=harness();companion(h,token,changes);
+  assert.throws(()=>h.core.importBrowserSession(),error=>error.code===code,name);
+  assert.equal(h.core.diagnostics().capturedAuthCount,0,name);
+ }
+});
+test('companion import rejects stale, expired, account-ambiguous and absent captures',()=>{
+ const expired=jwt('expired',{exp:NOW/1000-1});
+ const cases=[
+  [companionProfile(jwt('expired'),{capturedAt:new Date(NOW-300001).toISOString()}),'BROWSER_SESSION_EXPIRED'],
+  [companionProfile(expired),'BROWSER_SESSION_TOKEN_REJECTED'],
+  [companionProfile(jwt('ambiguous')),'ACCOUNT_UNVERIFIED',null],
+  [null,'BROWSER_SESSION_MISSING'],
+ ];
+ for(const [profile,code,identity] of cases){
+  const h=harness();if(profile)h.env.localStorage.setItem('m365copilot.capture.v1',JSON.stringify(profile));
+  if(identity===null)h.setIdentity(null);
+  assert.throws(()=>h.core.importBrowserSession(),error=>error.code===code);
+  assert.equal(h.core.diagnostics().capturedAuthCount,0);
+ }
+});
+test('companion validation rejects future or invalid times and JWT validity or saved-claim conflicts',()=>{
+ for(const [token,changes,code] of [
+  [jwt('future'),{capturedAt:new Date(NOW+31000).toISOString()},'BROWSER_SESSION_EXPIRED'],
+  [jwt('time'),{capturedAt:'invalid'},'BROWSER_SESSION_EXPIRED'],
+  [jwt('nbf',{nbf:NOW/1000+120}),{},'BROWSER_SESSION_TOKEN_REJECTED'],
+  [jwt('nbf-format',{nbf:'invalid'}),{},'BROWSER_SESSION_TOKEN_REJECTED'],
+  [jwt('no-oid',{oid:null}),{},'BROWSER_SESSION_TOKEN_REJECTED'],
+  [jwt('saved-aud'),{claims:{aud:'https://graph.microsoft.com',oid:OID,tid:TID}},'BROWSER_SESSION_TOKEN_REJECTED'],
+  [jwt('saved-exp'),{claims:{exp:NOW/1000+5,oid:OID,tid:TID}},'BROWSER_SESSION_TOKEN_REJECTED'],
+  [jwt('saved-oid'),{claims:{oid:'33333333-3333-4333-8333-333333333333',tid:TID}},'BROWSER_SESSION_ACCOUNT_MISMATCH']
+ ]){
+  const h=harness();companion(h,token,changes);
+  assert.throws(()=>h.core.importBrowserSession(),error=>error.code===code);assert.equal(h.calls.length,0);
+ }
+});
+test('companion personal-account JWE requires a fresh confirmed ChatHub and exact page account',async()=>{
+ const b64=value=>Buffer.from(typeof value==='string'?value:JSON.stringify(value)).toString('base64url');
+ const jwe=[b64({alg:'dir',enc:'A256GCM'}),'',b64('nonce'),b64('ciphertext'),b64('tag')].join('.');
+ const h=harness();companion(h,jwe,{claims:{oid:OID,tid:TID}});
+ const result=h.core.importBrowserSession();assert.equal(result.expiresAt,null);
+ assert.equal((await h.core.getAuth()).token,jwe);
+ h.tick(300001);assert.equal(h.core.diagnostics().capturedAuthCount,0);
+});
+test('opaque companion token lifetime remains bounded by original capture time',async()=>{
+ const h=harness();const token=[Buffer.from(JSON.stringify({alg:'dir',enc:'A256GCM'})).toString('base64url'),'','bm9uY2U','Y2lwaGVydGV4dA','dGFn'].join('.');
+ companion(h,token,{claims:{oid:OID,tid:TID}});h.tick(299000);
+ h.core.importBrowserSession();assert.equal((await h.core.getAuth()).token,token);
+ h.tick(1001);await assert.rejects(h.core.getAuth(),error=>error.code==='NO_USABLE_AUTH');
+});
+test('successful history reads cannot renew the original opaque browser-session capture lifetime',async()=>{
+ const token=[Buffer.from(JSON.stringify({alg:'dir',enc:'A256GCM'})).toString('base64url'),'','bm9uY2U','Y2lwaGVydGV4dA','dGFn'].join('.');
+ for(const kind of ['native','companion']){
+  const h=harness();if(kind==='native')nativeSession(h,token);else companion(h,token);
+  h.tick(299000);h.core.importBrowserSession();await h.core.fetchChats();
+  assert.equal((await h.core.getAuth()).seenAt,NOW);
+  h.tick(1001);await assert.rejects(h.core.getAuth(),error=>error.code==='NO_USABLE_AUTH');
+  assert.equal(h.calls.length,1);
+ }
+});
+test('native and companion imports support RSA compact JWE but reject invalid key/header combinations',()=>{
+ const b64=value=>Buffer.from(typeof value==='string'?value:JSON.stringify(value)).toString('base64url');
+ const encrypted=(alg='RSA-OAEP',enc='A256GCM',key=b64('wrapped-key'))=>[b64({alg,enc}),key,b64('nonce'),b64('encrypted-token'),b64('tag')].join('.');
+ for(const kind of ['native','companion']){
+  const h=harness();const token=encrypted();
+  if(kind==='native')nativeSession(h,token);else companion(h,token);
+  assert.equal(h.core.importBrowserSession().expiresAt,null);
+ }
+ for(const token of [encrypted('dir'),encrypted('RSA-OAEP','unsupported'),encrypted('RSA-OAEP','A256GCM','')]){
+  const h=harness();companion(h,token);assert.throws(()=>h.core.importBrowserSession(),error=>error.code==='BROWSER_SESSION_TOKEN_REJECTED');
+ }
+});
+test('companion token is quarantined after 401 and cannot be replayed or delete without a new review',async()=>{
+ const token=jwt('companion-401'),h=harness(()=>json({},401));companion(h,token);
+ h.core.importBrowserSession();const guard=await h.core.getAccountGuard();
+ await assert.rejects(h.core.fetchChats(),authError);assert.equal(h.calls.length,1);
+ assert.throws(()=>h.core.importBrowserSession(),error=>error.code==='BROWSER_SESSION_REJECTED');
+ await assert.rejects(h.core.fetchChats(),authError);assert.equal(h.calls.length,1);
+ await assert.rejects(h.core.assertAccountGuard(guard),error=>error.code==='ACCOUNT_GUARD_INVALID');
+});
 
 test('regression: a rejected captured token is never reused by the next read',async()=>{
   const h=harness();h.core.installHooks();await h.host(jwt());

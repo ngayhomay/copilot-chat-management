@@ -5,9 +5,12 @@
 # How to run: uv run tests/extension_checks.py
 """Real unpacked MV3 smoke/exports with synthetic provider data and no account."""
 from pathlib import Path
+import base64
 import json
 import tempfile
+import time
 import zipfile
+from urllib.parse import parse_qs, urlparse
 from playwright.sync_api import sync_playwright, expect
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -16,6 +19,121 @@ OUT.mkdir(parents=True, exist_ok=True)
 fixture = '''<!doctype html><title>DEMO ISC4 conversation</title><main>
 <div data-message-author-role="user" data-message-id="u1"><p>Explain safe exports</p></div>
 <div data-message-author-role="assistant" data-message-id="a1"><h2>Result</h2><p>Readable text with <strong>emphasis</strong>.</p><pre><code class="language-js">const answer = 42;</code></pre><table><thead><tr><th>Format</th><th>Local</th></tr></thead><tbody><tr><td>Markdown</td><td>Yes</td></tr></tbody></table><a data-citation href="https://example.org/reference">Reference</a></div></main>'''
+
+
+def m365_browser_session_checks(context, workspace, results) -> None:
+    """Exercise the shipped document_start observer and selected-frame history UI."""
+    oid = '11111111-1111-4111-8111-111111111111'
+    tid = '22222222-2222-4222-8222-222222222222'
+    conversation_id = '00000000-0000-4000-8000-000000000001'
+    encode = lambda value: base64.urlsafe_b64encode((value if isinstance(value, str) else json.dumps(value)).encode()).decode().rstrip('=')
+    claims = {'oid': oid, 'tid': tid, 'aud': 'https://substrate.office.com/sydney', 'exp': int(time.time()) + 3600}
+    jwt = encode({'typ': 'JWT', 'alg': 'RS256'}) + '.' + encode(claims) + '.TESTSIGNATURE'
+    jwe = '.'.join([encode({'alg': 'dir', 'enc': 'A256GCM'}), '', encode('0123456789ab'),
+                    encode('encrypted-synthetic-personal-session-token'), encode('0123456789abcdef')])
+    sockets = []
+    def mock_socket(socket):
+        # A routed WebSocket opens in Chromium without contacting Microsoft.
+        sockets.append(urlparse(socket.url).path)
+        socket.on_message(lambda _message: None)
+    context.route_web_socket('wss://substrate.office.com/m365Copilot/**', mock_socket)
+
+    for case, token, in_frame, companion in [('jwt', jwt, False, False), ('jwe', jwe, False, False),
+                                            ('iframe-jwe', jwe, True, False), ('cross-origin-jwe', jwe, True, False),
+                                            ('companion', jwt, False, True)]:
+        page = context.new_page()
+        errors, requests = [], []
+        page.on('pageerror', lambda error: errors.append(str(error)))
+        title = 'DEMO M365 browser session ' + case
+        origin = 'https://copilot.cloud.microsoft' if case == 'cross-origin-jwe' else 'https://m365.cloud.microsoft'
+        frame_url = origin + '/chat/isc4-session-frame'
+        identity = '<script id="identity" type="application/json">' + json.dumps({'objectId': oid, 'tenantId': tid}) + '</script>'
+        top = '<!doctype html><title>' + title + '</title><main>M365 synthetic fixture</main>' + identity
+        if in_frame:
+            top += '<iframe title="Copilot chat frame" src="' + frame_url + '" style="width:100%;height:900px;border:0"></iframe>'
+        def m365_document(route):
+            return route.fulfill(content_type='text/html', body=('<!doctype html><title>DEMO Copilot frame</title>' + identity)
+                if urlparse(route.request.url).path == '/chat/isc4-session-frame' else top)
+        page.route('https://m365.cloud.microsoft/**', m365_document)
+        page.route('https://copilot.cloud.microsoft/**', m365_document)
+
+        def history_api(route):
+            request = route.request
+            headers = {'Access-Control-Allow-Origin': origin,
+                       'Access-Control-Allow-Methods': 'GET, OPTIONS',
+                       'Access-Control-Allow-Headers': request.headers.get('access-control-request-headers', '*')}
+            if request.method == 'OPTIONS':
+                return route.fulfill(status=204, headers=headers)
+            operation = urlparse(request.url).path.rsplit('/', 1)[-1]
+            assert request.method == 'GET', 'Browser session import must never delete or post chat content'
+            assert operation in ('GetChats', 'GetConversation'), operation
+            assert request.headers.get('authorization') == 'Bearer ' + token
+            requests.append({'operation': operation, 'method': request.method, 'credential': case})
+            if operation == 'GetChats':
+                body = {'chats': [{'conversationId': conversation_id, 'chatName': 'DEMO private chat'}], 'hasMore': False}
+            else:
+                params = json.loads(parse_qs(urlparse(request.url).query)['request'][0])
+                assert params['conversationId'] == conversation_id
+                body = {'conversationId': conversation_id, 'chatName': 'DEMO private chat',
+                        'messages': [{'messageId': 'm1', 'author': 'user', 'text': 'M365_PRIVATE_MESSAGE_SENTINEL'}]}
+            return route.fulfill(content_type='application/json', body=json.dumps(body), headers=headers)
+        page.route('https://substrate.office.com/m365Copilot/**', history_api)
+        page.goto('https://m365.cloud.microsoft/chat/isc4-session-' + case)
+        ui = page.frame(url=frame_url) if in_frame else page
+        assert ui is not None
+        ui.wait_for_function("typeof window.__ISC4_M365_SESSION__ === 'function'")
+        page.evaluate('()=>{localStorage.clear();sessionStorage.clear()}')
+        if in_frame:
+            ui.evaluate('()=>{localStorage.clear();sessionStorage.clear()}')
+        assert ui.evaluate('()=>window.__ISC4_M365_SESSION__()===null')
+        if companion:
+            # Compatibility reads the existing page-origin profile without rewriting it.
+            profile = {'accessToken': token, 'tokenSource': 'websocket-url', 'endpointConfirmed': True,
+                       'endpoint': 'wss://substrate.office.com/m365Copilot/Chathub/' + oid + '@' + tid,
+                       'origin': 'https://m365.cloud.microsoft', 'claims': claims,
+                       'capturedAt': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
+                       'invocationTemplate': {'prompt': 'M365_PRIVATE_TEMPLATE_SENTINEL'}}
+            ui.evaluate('(profile)=>localStorage.setItem("m365copilot.capture.v1",JSON.stringify(profile))', profile)
+        else:
+            socket_url = 'wss://substrate.office.com/m365Copilot/ChathubV2/' + oid + '%40' + tid + '?access_token=' + token
+            assert ui.evaluate('''url=>new Promise((resolve,reject)=>{
+                const socket=window.__isc4FixtureSocket=new WebSocket(url);
+                socket.addEventListener('open',()=>resolve(window.__ISC4_M365_SESSION__()!==null),{once:true});
+                socket.addEventListener('error',()=>reject(Error('Synthetic socket did not open')),{once:true});
+            })''', socket_url)
+            assert page.evaluate('localStorage.getItem("m365copilot.capture.v1")') is None
+            assert ui.evaluate('localStorage.getItem("m365copilot.capture.v1")') is None
+        snapshot = 'JSON.stringify({local:{...localStorage},session:{...sessionStorage}})'
+        before = {'top': page.evaluate(snapshot), 'frame': ui.evaluate(snapshot)}
+        workspace.locator('#refresh-tabs').click()
+        workspace.locator('#source-tab').select_option(label='Microsoft 365 Copilot · ' + title)
+        workspace.locator('#manage-m365').click()
+        expect(ui.locator('#open-exporter')).to_be_visible(timeout=15000)
+        if not ui.locator('#import-browser-session').is_visible():
+            ui.locator('#open-exporter').click()
+        ui.locator('#import-browser-session').click()
+        expect(ui.locator('#status')).to_contain_text('Sign-in check passed', timeout=15000)
+        assert [request['operation'] for request in requests] == ['GetChats', 'GetConversation'], requests
+        assert all(request['method'] == 'GET' for request in requests)
+        with page.expect_download() as received:
+            ui.locator('#download-logs').click()
+        log_path = OUT / ('m365-session-' + case + '.fetch-log.json')
+        received.value.save_as(log_path)
+        log_text = log_path.read_text(encoding='utf-8')
+        imported = [entry for entry in json.loads(log_text)['entries'] if entry.get('event') == 'browser-session-imported']
+        assert len(imported) == 1
+        assert imported[0]['source'] == ('browser-session-companion' if companion else 'browser-session-native')
+        for secret in (token, 'M365_PRIVATE_MESSAGE_SENTINEL', 'M365_PRIVATE_TEMPLATE_SENTINEL'):
+            assert secret not in log_text
+        assert {'top': page.evaluate(snapshot), 'frame': ui.evaluate(snapshot)} == before
+        stored = workspace.evaluate('''async()=>JSON.stringify({local:await chrome.storage.local.get(null),session:await chrome.storage.session.get(null)})''')
+        assert token not in stored and 'M365_PRIVATE_TEMPLATE_SENTINEL' not in stored
+        if not companion:
+            assert token not in json.dumps(before)
+        assert not errors, errors
+        results.append('M365 ' + case + ': document-start session -> explicit import -> read-only history; token absent extension storage/logs')
+        page.close()
+    assert len(sockets) == 4
 
 
 def main() -> None:
@@ -305,6 +423,7 @@ def main() -> None:
         expect(workspace.locator('#preview-dialog')).not_to_be_visible()
         expect(workspace.locator('#notion-connection-status')).to_contain_text('Connect an API token')
         results.append('disconnect blocks preview without losing destination and Notion lock UI fits desktop/mobile themes')
+        m365_browser_session_checks(context, workspace, results)
         assert not page_errors, page_errors
         context.close()
     (OUT / 'results.json').write_text(json.dumps({'network': 'synthetic provider; no tenant or Notion writes', 'results': results}, indent=2), encoding='utf-8')
