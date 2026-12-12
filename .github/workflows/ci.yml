@@ -41,6 +41,8 @@ jobs:
         run: uv run python -m unittest discover -s tests -p test_release.py
       - name: Browser workflows without live tenant
         run: uv run tests/browser_225.py
+      - name: Direct M365 userscript workflow
+        run: uv run tests/userscript_session_checks.py
       - name: MV3 extension workflow
         run: uv run tests/extension_checks.py
       - name: Package and verify download artifacts

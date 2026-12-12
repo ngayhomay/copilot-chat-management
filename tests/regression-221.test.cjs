@@ -47,7 +47,7 @@ test('native credential accessor is independently validated before any network c
   [{capturedAt:NOW-300001},'BROWSER_SESSION_EXPIRED'],
   [{token:'not-a-valid-native-token'.repeat(3)},'BROWSER_SESSION_TOKEN_REJECTED']
  ]){
-  const h=harness();h.env.__ISC4_M365_SESSION__=()=>({token:jwt('native-shape'),oid:OID,tid:TID,origin:'https://m365.cloud.microsoft',capturedAt:NOW,...changes});
+  const h=harness();h.env.__ISC4_M365_SESSION__=()=>({token:jwt('native-shape'),oid:OID,tid:TID,source:'websocket',origin:'https://m365.cloud.microsoft',capturedAt:NOW,...changes});
   assert.throws(()=>h.core.importBrowserSession(),error=>error.code===code);assert.equal(h.calls.length,0);
  }
 });
@@ -151,19 +151,19 @@ test('generic cache scan ignores token-shaped page values without an MSAL access
  h.env.localStorage.setItem('arbitrary-page-state',JSON.stringify({accessToken:jwt('not-an-msal-entry')}));
  await assert.rejects(h.core.getAuth(),error=>error.code==='NO_USABLE_AUTH');
 });
-test('compatible companion token sources import only after confirmed endpoint and token validation',()=>{
+test('compatible companion JWT sources import after independent token and account validation',()=>{
  for(const tokenSource of ['websocket-url','fetch-header','xhr-header','msal-cache']){
   const h=harness();companion(h,jwt(tokenSource),{tokenSource});
   assert.equal(h.core.importBrowserSession().source,'browser-session-companion',tokenSource);
  }
 });
-test('companion import rejects wrong resource, identity, origin and unconfirmed chat hub',()=>{
+test('companion import rejects wrong resource, identity, origin and unconfirmed opaque chat hub',()=>{
  for(const [name,token,changes,code] of [
   ['wrong audience',jwt('graph',{aud:'https://graph.microsoft.com'}),{},'BROWSER_SESSION_TOKEN_REJECTED'],
   ['wrong token tenant',jwt('tenant',{tid:'99999999-9999-4999-8999-999999999999'}),{},'BROWSER_SESSION_TOKEN_REJECTED'],
   ['wrong socket account',jwt('socket'),{endpoint:companionEndpoint('33333333-3333-4333-8333-333333333333')},'BROWSER_SESSION_ACCOUNT_MISMATCH'],
   ['wrong page origin',jwt('origin'),{origin:'https://copilot.microsoft.com'},'BROWSER_SESSION_SCOPE_MISMATCH'],
-  ['unconfirmed websocket',jwt('unconfirmed'),{endpointConfirmed:false},'BROWSER_SESSION_INVALID'],
+  ['unconfirmed websocket',Buffer.from(JSON.stringify({alg:'dir',enc:'A256GCM'})).toString('base64url')+'..YWJjZGVmZ2hpamts.ZW5jcnlwdGVkLXRva2VuLWNvbnRlbnQ.YWJjZGVmZ2hpamtsbW5vcA',{endpointConfirmed:false},'BROWSER_SESSION_INVALID'],
   ['token in saved endpoint',jwt('query'),{endpoint:companionEndpoint()+'&access_token=leaked'},'BROWSER_SESSION_SCOPE_MISMATCH'],
  ]){
   const h=harness();companion(h,token,changes);

@@ -7,6 +7,7 @@
 from pathlib import Path
 import base64
 import json
+import os
 import tempfile
 import time
 import zipfile
@@ -14,14 +15,209 @@ from urllib.parse import parse_qs, urlparse
 from playwright.sync_api import sync_playwright, expect
 
 ROOT = Path(__file__).resolve().parent.parent
-OUT = ROOT / 'tests' / 'browser-evidence' / 'current' / 'isc4'
+BROWSER_CHANNEL = os.environ.get('ISC4_BROWSER_CHANNEL', 'chromium')
+if BROWSER_CHANNEL not in ('chromium', 'msedge'):
+    raise ValueError('ISC4_BROWSER_CHANNEL must be chromium or msedge')
+OUT = ROOT / 'tests' / 'browser-evidence' / 'current' / ('isc4' if BROWSER_CHANNEL == 'chromium' else 'isc4-msedge')
 OUT.mkdir(parents=True, exist_ok=True)
 fixture = '''<!doctype html><title>DEMO ISC4 conversation</title><main>
 <div data-message-author-role="user" data-message-id="u1"><p>Explain safe exports</p></div>
 <div data-message-author-role="assistant" data-message-id="a1"><h2>Result</h2><p>Readable text with <strong>emphasis</strong>.</p><pre><code class="language-js">const answer = 42;</code></pre><table><thead><tr><th>Format</th><th>Local</th></tr></thead><tbody><tr><td>Markdown</td><td>Yes</td></tr></tbody></table><a data-citation href="https://example.org/reference">Reference</a></div></main>'''
 
 
-def m365_browser_session_checks(context, workspace, results) -> None:
+def m365_root_routing_checks(context, workspace, extension_id, results) -> None:
+    """Root conversations and management-only shells use distinct real MV3 actions."""
+    print('START M365 root / popup routing', flush=True)
+    source = context.new_page()
+    calls = []
+    source.route('https://substrate.office.com/**', lambda route: (calls.append(route.request.method), route.abort())[1])
+    source.route('https://copilot.cloud.microsoft/**', lambda route: route.fulfill(content_type='text/html', body=fixture.replace('DEMO ISC4 conversation', 'DEMO Copilot root conversation')))
+    for suffix in ('/', '/en-us/'):
+        source.goto('https://copilot.cloud.microsoft' + suffix)
+        workspace.locator('#refresh-tabs').click()
+        workspace.locator('#source-tab').select_option(label='Microsoft 365 Copilot · DEMO Copilot root conversation')
+        workspace.locator('#capture-mode').select_option('visible')
+        workspace.locator('#capture').click()
+        expect(workspace.locator('#document-title')).to_have_text('DEMO Copilot root conversation')
+        expect(workspace.locator('#message-count')).to_have_text('2/2 selected')
+        expect(workspace.locator('#manage-m365')).to_be_visible()
+    results.append('Copilot cloud root and locale-root capture rendered user/assistant messages through the real MV3 adapter')
+    source.unroute('https://copilot.cloud.microsoft/**')
+    source.route('https://copilot.cloud.microsoft/**', lambda route: route.fulfill(content_type='text/html', body='<title>DEMO Copilot empty root</title><main>Loading chat</main>'))
+    source.goto('https://copilot.cloud.microsoft/')
+    workspace.locator('#refresh-tabs').click()
+    workspace.locator('#source-tab').select_option(label='Microsoft 365 Copilot · DEMO Copilot empty root')
+    saved = workspace.locator('#library-count').inner_text()
+    workspace.locator('#capture').click()
+    expect(workspace.locator('#status')).to_contain_text('No visible M365 conversation messages')
+    expect(workspace.locator('#library-count')).to_have_text(saved)
+    source.route('https://m365.cloud.microsoft/**', lambda route: route.fulfill(content_type='text/html', body='<title>DEMO M365 management shell</title><main>Microsoft 365 portal</main>'))
+    source.goto('https://m365.cloud.microsoft/')
+    workspace.locator('#refresh-tabs').click()
+    workspace.locator('#source-tab').select_option(label='Microsoft 365 Copilot · DEMO M365 management shell')
+    expect(workspace.locator('#manage-m365')).to_be_visible()
+    workspace.locator('#capture').click()
+    expect(workspace.locator('#status')).to_contain_text('session/history shell')
+    expect(workspace.locator('#library-count')).to_have_text(saved)
+    workspace.locator('#manage-m365').click()
+    expect(source.locator('#open-exporter')).to_be_visible(timeout=15000)
+    if not source.locator('#browser-session-status').is_visible():
+        source.locator('#open-exporter').click()
+    assert not calls, 'Shell tools must not import credentials or send authentication requests'
+    results.append('empty Copilot root preserves the library; M365 portal root offers session/history tools without pretending to capture a conversation')
+
+    # A directly opened popup document is a real extension page but makes itself
+    # the active tab. Override only that query to model the actual action popup's
+    # source tab; its message handler, background RPC and injection remain real.
+    tab = workspace.evaluate('''async()=>{const tabs=await chrome.tabs.query({url:'https://m365.cloud.microsoft/*'});return tabs.find(tab=>tab.title==='DEMO M365 management shell')}''')
+    assert tab and tab['id']
+    popup = context.new_page()
+    popup.add_init_script('''(tab=>{const original=chrome.tabs.query.bind(chrome.tabs);
+        chrome.tabs.query=async query=>query?.active&&query?.currentWindow?[tab]:original(query);
+        window.close=()=>{window.__isc4PopupClosed=true};})(''' + json.dumps(tab) + ')')
+    popup.goto(f'chrome-extension://{extension_id}/popup.html')
+    expect(popup.locator('#manage-m365')).to_be_visible()
+    popup.locator('#capture').click()
+    expect(popup.locator('#status')).to_contain_text('session/history shell')
+    popup.locator('#manage-m365').click()
+    popup.wait_for_function('window.__isc4PopupClosed===true')
+    expect(source.locator('#open-exporter')).to_be_visible()
+    assert not calls
+    popup.close(); source.close()
+    results.append('popup M365 session/history action targets the intended active M365 shell through real background RPC (active-tab query fixture)')
+
+
+def m365_strict_csp_checks(context, workspace, results) -> None:
+    print('START M365 strict CSP', flush=True)
+    page = context.new_page()
+    errors, requests = [], []
+    page.on('pageerror', lambda error: errors.append(str(error)))
+    page.add_init_script('''window.__isc4CspViolations=[];addEventListener('securitypolicyviolation',event=>{
+        window.__isc4CspViolations.push({directive:event.effectiveDirective,blocked:event.blockedURI})});''')
+    identity = json.dumps({'objectId': '11111111-1111-4111-8111-111111111111', 'tenantId': '22222222-2222-4222-8222-222222222222'})
+    csp = "default-src 'none'; script-src 'self'; style-src 'none'; connect-src 'none'; require-trusted-types-for 'script'; trusted-types app-policy"
+    page.route('https://copilot.cloud.microsoft/**', lambda route: route.fulfill(content_type='text/html',
+        body='<title>DEMO M365 strict CSP</title><main>Copilot shell</main><script type="application/json" id="identity">' + identity + '</script>',
+        headers={'Content-Security-Policy': csp}))
+    page.route('https://substrate.office.com/**', lambda route: (requests.append(route.request.method), route.abort())[1])
+    response = page.goto('https://copilot.cloud.microsoft/')
+    assert response.headers['content-security-policy'] == csp
+    workspace.locator('#refresh-tabs').click()
+    workspace.locator('#source-tab').select_option(label='Microsoft 365 Copilot · DEMO M365 strict CSP')
+    workspace.locator('#manage-m365').click()
+    opener = page.locator('#open-exporter')
+    expect(opener).to_be_visible(timeout=15000)
+    assert opener.evaluate('element=>getComputedStyle(element).position') == 'fixed'
+    if not page.locator('#browser-session-status').is_visible(): opener.click()
+    expect(page.locator('[role="dialog"][aria-label="ISC4 M365 history tools"]')).to_be_visible()
+    assert page.locator('.backdrop').first.evaluate('element=>getComputedStyle(element).position') == 'fixed'
+    for selector in ('#check-auth', '#refresh-browser-session', '#import-browser-session'):
+        expect(page.locator(selector)).to_be_visible()
+    page.locator('#refresh-browser-session').click()
+    expect(page.locator('#browser-session-status')).to_have_attribute('data-state', 'waiting')
+    assert not requests, 'CSP status checks must not trigger a connection or import'
+    assert not [violation for violation in page.evaluate('window.__isc4CspViolations') if violation['directive'].startswith('style')]
+    assert not errors, errors
+    page.screenshot(path=str(OUT / 'm365-strict-csp.png'))
+    page.close()
+    results.append('strict style-src none and Trusted Types keep fixed M365 opener/panel and usable controls; connect-src none stays intact and readiness makes no requests')
+
+
+def m365_http_cache_checks(context, workspace, results) -> None:
+    """Observe successful host traffic/cache; readiness never enters request auth."""
+    oid, tid = '11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222'
+    other = '33333333-3333-4333-8333-333333333333'
+    encode = lambda value: base64.urlsafe_b64encode(json.dumps(value).encode()).decode().rstrip('=')
+    base = {'oid': oid, 'tid': tid, 'aud': 'https://substrate.office.com/sydney', 'exp': int(time.time()) + 3600}
+    cases = [('fetch-jwt', 'fetch', {}, 'ready'), ('xhr-jwt', 'xhr', {}, 'ready'),
+             ('msal-jwt', 'cache', {}, 'ready'), ('wrong-resource', 'fetch', {'aud': 'https://graph.microsoft.com'}, 'waiting'),
+             ('wrong-account', 'fetch', {'oid': other}, 'account-mismatch'), ('failed-http', 'fetch', {}, 'waiting')]
+    for case, channel, changes, expected_state in cases:
+        print('START M365 existing session ' + case, flush=True)
+        token = encode({'alg': 'RS256', 'typ': 'JWT'}) + '.' + encode({**base, **changes, 'jti': case}) + '.TESTSIGNATURE'
+        page = context.new_page()
+        errors, observed, history = [], [], []
+        page.on('dialog', lambda dialog: dialog.dismiss())
+        page.on('pageerror', lambda error: errors.append(str(error)))
+        title = 'DEMO M365 existing session ' + case
+        identity = '<script id="identity" type="application/json">' + json.dumps({'objectId': oid, 'tenantId': tid}) + '</script>'
+        page.route('https://copilot.cloud.microsoft/**', lambda route: route.fulfill(content_type='text/html',
+            body='<title>' + title + '</title><main>Copilot session shell</main>' + identity))
+        def resource(route):
+            request = route.request
+            headers = {'Access-Control-Allow-Origin': 'https://copilot.cloud.microsoft',
+                       'Access-Control-Allow-Methods': 'GET, OPTIONS',
+                       'Access-Control-Allow-Headers': request.headers.get('access-control-request-headers', '*')}
+            if request.method == 'OPTIONS': return route.fulfill(status=204, headers=headers)
+            operation = urlparse(request.url).path.rsplit('/', 1)[-1]
+            assert request.method == 'GET'
+            assert request.headers.get('authorization') == 'Bearer ' + token
+            if operation == 'FixtureSession':
+                observed.append(operation)
+                return route.fulfill(status=401 if case == 'failed-http' else 200, content_type='application/json', body='{}', headers=headers)
+            assert operation == 'GetChats', operation
+            history.append(operation)
+            return route.fulfill(content_type='application/json', body='{"chats":[],"hasMore":false}', headers=headers)
+        page.route('https://substrate.office.com/m365Copilot/**', resource)
+        page.goto('https://copilot.cloud.microsoft/')
+        page.wait_for_function("typeof __ISC4_M365_SESSION__==='function'")
+        page.evaluate('()=>{localStorage.clear();sessionStorage.clear()}')
+        # Each new document scans existing cache at document_start. Reload after
+        # clearing a previous fixture so its memory capture cannot contaminate
+        # the next wrong-resource/account/failed-response assertion.
+        page.reload()
+        page.wait_for_function("typeof __ISC4_M365_SESSION__==='function'")
+        if channel == 'cache':
+            # Native bounded cache discovery accepts an access-token-shaped
+            # record; omit credentialType to avoid the older independent core
+            # MSAL path and prove explicit native import is still necessary.
+            page.evaluate('token=>localStorage.setItem("msal.fixture-native",JSON.stringify({access_token:token}))', token)
+        elif channel == 'xhr':
+            page.evaluate('''token=>new Promise((resolve,reject)=>{const xhr=new XMLHttpRequest();
+                xhr.open('GET','https://substrate.office.com/m365Copilot/FixtureSession');
+                xhr.setRequestHeader('Authorization','Bearer '+token);xhr.timeout=10000;
+                xhr.onload=()=>resolve(xhr.status);xhr.onerror=()=>reject(Error('Synthetic XHR failed'));
+                xhr.ontimeout=()=>reject(Error('Synthetic XHR timed out'));xhr.send();})''', token)
+        else:
+            page.evaluate('''async token=>{const response=await fetch('https://substrate.office.com/m365Copilot/FixtureSession',
+                {headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(10000)});return response.status;}''', token)
+        expected_native = 'ready' if case == 'wrong-account' or expected_state == 'ready' else 'waiting'
+        page.wait_for_function("state=>window.__ISC4_M365_SESSION_STATUS__().state===state", arg=expected_native)
+        assert len(observed) == (0 if channel == 'cache' else 1)
+        snapshot = page.evaluate('JSON.stringify({local:{...localStorage},session:{...sessionStorage}})')
+        workspace.locator('#refresh-tabs').click()
+        workspace.locator('#source-tab').select_option(label='Microsoft 365 Copilot · ' + title)
+        workspace.locator('#manage-m365').click()
+        expect(page.locator('#open-exporter')).to_be_visible(timeout=15000)
+        if not page.locator('#browser-session-status').is_visible(): page.locator('#open-exporter').click()
+        state = page.locator('#browser-session-status')
+        expect(state).to_have_attribute('data-state', expected_state)
+        page.locator('#refresh-browser-session').click()
+        expect(state).to_have_attribute('data-state', expected_state)
+        assert not history, 'HTTP/cache readiness must not import or send auth checks'
+        if expected_state == 'ready':
+            page.locator('#check-auth').click()
+            expect(page.locator('#status')).to_contain_text('Sign-in check failed')
+            assert not history, 'Native readiness must not silently populate request authentication'
+            page.locator('#import-browser-session').click()
+            expect(page.locator('#status')).to_contain_text('GetChats returned HTTP 200 and an empty list', timeout=15000)
+            assert history == ['GetChats']
+        else:
+            if page.locator('#import-browser-session').is_enabled():
+                page.locator('#import-browser-session').click()
+            assert not history, 'Wrong-resource/account/failed host response cannot authorize history'
+        page.locator('#diagnostics').click()
+        diagnostic = page.locator('#preview-content').inner_text()
+        stored = workspace.evaluate('''async()=>JSON.stringify({local:await chrome.storage.local.get(null),session:await chrome.storage.session.get(null)})''')
+        assert token not in diagnostic and token not in state.inner_text() and token not in stored
+        assert oid not in state.inner_text() and tid not in state.inner_text()
+        assert page.evaluate('JSON.stringify({local:{...localStorage},session:{...sessionStorage}})') == snapshot
+        assert not errors, errors
+        page.close()
+        results.append('M365 ' + case + ': bounded existing HTTP/cache discovery -> ' + expected_state + '; local status never imports or requests; explicit import only when valid')
+
+
+def m365_browser_session_checks(context, workspace, results, sockets) -> None:
     """Exercise the shipped document_start observer and selected-frame history UI."""
     oid = '11111111-1111-4111-8111-111111111111'
     tid = '22222222-2222-4222-8222-222222222222'
@@ -31,22 +227,12 @@ def m365_browser_session_checks(context, workspace, results) -> None:
     jwt = encode({'typ': 'JWT', 'alg': 'RS256'}) + '.' + encode(claims) + '.TESTSIGNATURE'
     jwe = '.'.join([encode({'alg': 'dir', 'enc': 'A256GCM'}), '', encode('0123456789ab'),
                     encode('encrypted-synthetic-personal-session-token'), encode('0123456789abcdef')])
-    sockets = []
-    def mock_socket(socket):
-        # A routed WebSocket opens in Chromium without contacting Microsoft.
-        sockets.append(urlparse(socket.url).path)
-        socket.on_message(lambda _message: None)
-    context.route_web_socket('wss://substrate.office.com/m365Copilot/**', mock_socket)
-
     for case, token, in_frame, companion in [('jwt', jwt, False, False), ('jwe', jwe, False, False),
                                             ('iframe-jwe', jwe, True, False), ('cross-origin-jwe', jwe, True, False),
                                             ('companion', jwt, False, True), ('waiting', jwt, False, False),
                                             ('expired', jwe, False, False), ('recovery', jwt, False, False)]:
+        print('START M365 browser session ' + case, flush=True)
         page = context.new_page()
-        if case == 'expired':
-            # Install before document_start so the native observer keeps the real
-            # virtual Date.now function. Advance time without a five-minute wait.
-            page.clock.install()
         errors, requests = [], []
         page.on('pageerror', lambda error: errors.append(str(error)))
         title = 'DEMO M365 browser session ' + case
@@ -109,8 +295,9 @@ def m365_browser_session_checks(context, workspace, results) -> None:
             socket_url = 'wss://substrate.office.com/m365Copilot/ChathubV2/' + oid + '%40' + tid + '?access_token=' + credential
             assert ui.evaluate('''url=>new Promise((resolve,reject)=>{
                 const socket=window.__isc4FixtureSocket=new WebSocket(url);
-                socket.addEventListener('open',()=>resolve(window.__ISC4_M365_SESSION__()!==null),{once:true});
-                socket.addEventListener('error',()=>reject(Error('Synthetic socket did not open')),{once:true});
+                const timeout=setTimeout(()=>reject(Error('Synthetic socket timed out')),10000);
+                socket.addEventListener('open',()=>{clearTimeout(timeout);resolve(window.__ISC4_M365_SESSION__()!==null)},{once:true});
+                socket.addEventListener('error',()=>{clearTimeout(timeout);reject(Error('Synthetic socket did not open'))},{once:true});
             })''', socket_url)
         if not companion and case != 'waiting':
             open_session(token)
@@ -141,7 +328,7 @@ def m365_browser_session_checks(context, workspace, results) -> None:
             assert 'chat' in session_status.inner_text().lower(), 'Waiting state should explain how to capture a Copilot session'
             expected_operations = []
         elif case == 'expired':
-            page.clock.fast_forward(300001)
+            page.evaluate('window.__isc4AdvanceFixtureTime(300001)')
             ui.locator('#refresh-browser-session').click()
             expect(session_status).to_have_attribute('data-state', 'expired')
             assert not requests, 'Expired capture status must not send a request or import credentials'
@@ -204,11 +391,33 @@ def m365_browser_session_checks(context, workspace, results) -> None:
 def main() -> None:
     results = []
     with tempfile.TemporaryDirectory(prefix='isc4-extension-') as profile, sync_playwright() as p:
-        context = p.chromium.launch_persistent_context(profile, channel='chromium', headless=True,
+        context = p.chromium.launch_persistent_context(profile, channel=BROWSER_CHANNEL, headless=True,
             args=[f'--disable-extensions-except={ROOT / "dist/isc4-extension"}', f'--load-extension={ROOT / "dist/isc4-extension"}'],
             viewport={'width': 1440, 'height': 1100}, accept_downloads=True)
+        # Keep local extension bundles loadable; all network destinations must
+        # have a more specific synthetic page/context handler below.
+        context.route('**/*', lambda route: route.continue_()
+                      if urlparse(route.request.url).scheme == 'chrome-extension' else route.abort())
+        sockets = []
+        def mock_socket(socket):
+            sockets.append(urlparse(socket.url).path)
+            socket.on_message(lambda _message: None)
+        # Install the synthetic transport before any fixture documents. Adding
+        # the init binding after many MAIN-world/CSP documents can stall newer
+        # Edge; this ordering also keeps the observer wrapped around transport.
+        context.route_web_socket('wss://substrate.office.com/m365Copilot/**', mock_socket)
+        # Install a controllable Date.now before every fixture document. The
+        # observer retains this function at document_start; changing its closed
+        # offset exercises the shipped five-minute deadline without real waits.
+        # Page.clock.install can stall Edge158 after extension MAIN-world pages.
+        context.add_init_script("""(()=>{const realNow=Date.now;let offset=0;
+            Date.now=()=>realNow()+offset;
+            window.__isc4AdvanceFixtureTime=value=>{offset+=value;};})();""")
         worker = context.service_workers[0] if context.service_workers else context.wait_for_event('serviceworker', timeout=15000)
+        assert worker.url.startswith('chrome-extension://') and worker.url.endswith('/background.js'), worker.url
         extension_id = worker.url.split('/')[2]
+        browser_metadata = context.new_cdp_session(context.pages[0] if context.pages else context.new_page()).send('Browser.getVersion')
+        browser_version = browser_metadata['product']
         page_errors = []
         source = context.new_page()
         source.route('https://chatgpt.com/**', lambda route: route.fulfill(content_type='text/html', body=fixture, headers={
@@ -488,11 +697,15 @@ def main() -> None:
         expect(workspace.locator('#preview-dialog')).not_to_be_visible()
         expect(workspace.locator('#notion-connection-status')).to_contain_text('Connect an API token')
         results.append('disconnect blocks preview without losing destination and Notion lock UI fits desktop/mobile themes')
-        m365_browser_session_checks(context, workspace, results)
+        m365_root_routing_checks(context, workspace, extension_id, results)
+        m365_strict_csp_checks(context, workspace, results)
+        m365_http_cache_checks(context, workspace, results)
+        m365_browser_session_checks(context, workspace, results, sockets)
         assert not page_errors, page_errors
         context.close()
-    (OUT / 'results.json').write_text(json.dumps({'network': 'synthetic provider; no tenant or Notion writes', 'results': results}, indent=2), encoding='utf-8')
-    print(f'PASS: {len(results)} real MV3/export checks; synthetic provider only.')
+    (OUT / 'results.json').write_text(json.dumps({'network': 'synthetic provider; no tenant or Notion writes',
+        'browser': {'channel': BROWSER_CHANNEL, 'version': browser_version, 'userAgent': browser_metadata['userAgent']}, 'results': results}, indent=2), encoding='utf-8')
+    print(f'PASS: {len(results)} real MV3/export checks in {BROWSER_CHANNEL} {browser_version}; synthetic provider only.')
 
 
 if __name__ == '__main__':

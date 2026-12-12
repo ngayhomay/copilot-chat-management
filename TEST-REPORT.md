@@ -1,6 +1,57 @@
-# ISC4 Chat Exporter 3.1.4 — M365 session status and recovery
+# ISC4 Chat Exporter 3.1.5 — Edge root pages and session discovery
 
 ## Current verification — 2026-12-11
+
+- Frozen Bun 1.4.3 build passed. Package, runtime, manifest and generated
+  userscript/extension agree on 3.1.5; JS/TXT copies are byte-identical.
+- `node --test --test-reporter=tap tests/*.test.cjs`: **350/350 passed**,
+  zero failures, cancellations or skips, Node 25.9.0 on Windows.
+- `uv run python -m unittest discover -s tests -p test_release.py`: **6/6 passed**.
+- `uv run tests/browser_225.py`: **35/35 M365 compatibility scenarios passed**.
+- `uv run tests/extension_checks.py`: **45/45 unpacked-MV3/export checks passed
+  on each of Chromium 145.0.7632.6 and Edge 158.0.4370.61**. For Edge use
+  `ISC4_BROWSER_CHANNEL=msedge`. Each run requires a real extension background
+  service worker and a disposable browser profile.
+- `uv run tests/userscript_session_checks.py`: **8/8 generated-userscript runtime
+  checks passed on each of the same Chromium and Edge versions**. The fixture
+  supplies raw MAIN-world execution at document_start on the five exact M365
+  root hosts; it respects the top-document-only metadata. It does not automate
+  Tampermonkey installation, which remains **NOT RUN**.
+- Root/locale-root conversations capture rendered messages; empty root/portal
+  shells offer separate tools without modifying the library. Popup coverage
+  uses the real popup module/background RPC with a fixture for active-tab query
+  and window close; native browser toolbar interaction is not automated.
+- Native discovery covers successful fetch/XHR resource headers and bounded
+  raw/named JWT cache entries, Office/cloud Substrate aliases, multiple accounts,
+  wrong resource/account/failed response rejection, and original capture age.
+  Dedicated tests verify native argument/promise/error behavior, XHR abort/reuse
+  cleanup, storage cursor progress and alternating store priority. Opaque JWE
+  remains bound to a successful protected ChatHub socket.
+- Strict CSP/Trusted Types keep the shipped opener and dialog fixed, styled and
+  usable via constructable shadow stylesheets. Screenshots were visually checked.
+  The direct-userscript fixture verifies that connect-src rejection is preserved,
+  without rerouting a request. CSS fallback is also covered by module tests.
+- Readiness refresh does not import credentials or call history APIs. Explicit
+  same-account imports run GET-only verification. Quarantine/account guards and
+  expiry recovery remain enforced; a controlled Date.now offset tests the original
+  five-minute deadline without a real wait. Repeated tokens and ISC4's own
+  requests cannot extend capture age. Diagnostics/status/logs and extension
+  storage contain no synthetic credential or private template.
+- Syntax, whitespace, build fingerprints, independent source review and packaging
+  integrity are checked before delivery. Detailed packaging results are recorded
+  with local task evidence and `dist/SHA256SUMS.txt`; no release is published.
+- [Live-tenant acceptance](docs/M365-BROWSER-3.1.3.md#live-tenant-read-only-acceptance--not-run)
+  remains **NOT RUN**. No personal browser profile or live tenant was accessed.
+  Microsoft acceptance and actual tenant history completeness remain unverified.
+
+Versioned safe summaries: `tests/release-evidence/3.1.5/`. Detailed local logs,
+screenshots and checkpoint remain in ignored `.task-state/` and
+`tests/browser-evidence/current/`. Historical counts below retain their original
+versions and do not substitute for current validation.
+
+# Historical 3.1.4 — M365 session status and recovery
+
+## Verification — 2026-12-11
 
 - Frozen Bun 1.4.3 build passed; package, runtime, manifest and generated
   userscript/extension versions agree on 3.1.4. JS/TXT are byte-identical.

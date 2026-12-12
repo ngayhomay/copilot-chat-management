@@ -76,7 +76,7 @@ test('untrusted ready hints and invalid capture data never become credential rea
  h.env.__ISC4_M365_SESSION_STATUS__=()=>({state:'ready',token:'PRIVATE_STATUS_HINT',oid:OID});
  assert.notEqual(h.core.browserSessionStatus().state,'ready');
  h.env.__ISC4_M365_SESSION__=()=>({token:jwt('wrong-resource',{aud:'https://graph.microsoft.com'}),oid:OID,tid:TID,
-  origin:'https://m365.cloud.microsoft',capturedAt:NOW});
+  origin:'https://m365.cloud.microsoft',capturedAt:NOW,source:'fetch-header'});
  assert.equal(h.core.browserSessionStatus().state,'invalid');
  h.env.__ISC4_M365_SESSION__=()=>{throw new Error('PRIVATE_ACCESSOR_ERROR '+OID);};
  assert.equal(h.core.browserSessionStatus().state,'unavailable');
@@ -90,4 +90,16 @@ test('local status explains missing or mismatched active identity and permits no
  h.setIdentity({objectId:'33333333-3333-4333-8333-333333333333',tenantId:TID});
  assert.equal(h.core.browserSessionStatus().state,'account-mismatch');
  assert.equal(h.calls.length,0);assert.equal(h.core.diagnostics().capturedAuthCount,0);
+});
+
+test('JWT header and cache readiness needs no socket and does not import or expose credentials',async()=>{
+ for(const source of ['fetch-header','xhr-header','msal-cache']){
+  const h=harness(),token=jwt('status-'+source,{aud:'https://substrate.svc.cloud.microsoft/sydney'});
+  h.env.__ISC4_M365_SESSION__=()=>({token,oid:OID,tid:TID,origin:'https://m365.cloud.microsoft',capturedAt:NOW,source});
+  assert.deepEqual(h.core.browserSessionStatus(),{state:'ready',source:'native'});
+  assert.equal(h.core.diagnostics().capturedAuthCount,0);
+  await assert.rejects(h.core.getAuth(),error=>error.code==='NO_USABLE_AUTH');
+  assert.equal(h.calls.length,0);assert.equal(h.core.getLogSnapshot().entries.length,0);
+  const report=JSON.stringify(h.core.diagnostics());for(const secret of [token,OID,TID])assert(!report.includes(secret));
+ }
 });

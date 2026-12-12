@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.1.5 - Edge root pages and native session discovery, 2026-12-11
+
+- Open M365 session/history tools from exact-host root and portal tabs in the popup/workspace; capture rendered Copilot cloud root and locale-root conversations.
+- Discover JWTs from successful resource fetch/XHR headers and bounded page caches, including the cloud Substrate resource, without requiring a chat socket. Opaque JWE remains socket-bound.
+- Select session candidates for the independently resolved account; preserve capture deadlines, explicit import, quarantine and account guards.
+- Render shadow UI with constructable stylesheets under strict page CSP and Trusted Types. Page connection policies still apply.
+- Deliver both the MV3 extension and top-document M365 userscript, with synthetic Chromium/Edge runtime coverage and installation guidance.
+
 ## 3.1.4 - M365 session status and recovery, 2026-12-11
 
 - Show local browser-session readiness, expiry and rejection before explicit import, without displaying credentials or contacting Microsoft.

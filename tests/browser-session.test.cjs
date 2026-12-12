@@ -248,3 +248,179 @@ test('native socket capture never writes browser storage or sends tokens elsewhe
  const h=harness(),token=jwt();h.open(socketUrl(token));assert.equal(h.controller.read()?.token,token);
  h.tick(1000);h.controller.read();assert.deepEqual(h.effects,[]);
 });
+
+function discoveryHarness({entries=[],nativeFetch,XMLHttpRequest,timers=false,WebSocket}={}) {
+ let clock=NOW;const effects=[],callbacks=[],fetchCalls=[],storageReads=[];
+ class MemoryStorage {
+  constructor(values=[]){this.values=new Map(values);}
+  get length(){return this.values.size;}
+  key(index){return [...this.values.keys()][index]??null;}
+  getItem(key){storageReads.push(key);return this.values.get(key)??null;}
+  setItem(){effects.push('storage-write');throw Error('No persistence expected');}
+  removeItem(){effects.push('storage-remove');throw Error('No persistence expected');}
+ }
+ const env={location:{href:'https://copilot.cloud.microsoft/'},URL,Headers,Request,TextDecoder,atob,
+  localStorage:new MemoryStorage(entries),sessionStorage:new MemoryStorage(),XMLHttpRequest,WebSocket,
+  fetch(...args){fetchCalls.push({thisValue:this,args});return nativeFetch?Reflect.apply(nativeFetch,this,args):Promise.resolve({ok:true});},
+  postMessage(){effects.push('post-message');throw Error('No message expected');}};
+ if(timers)env.setInterval=(callback,delay)=>{callbacks.push({callback,delay});return {unref(){}};};
+ const originalFetch=env.fetch;
+ const controller=installBrowserSessionCapture(env,{now:()=>clock});
+ return {env,controller,effects,fetchCalls,storageReads,callbacks,originalFetch,tick(ms){clock+=ms;},
+  seed(key,value,storage='localStorage'){env[storage].values.set(key,value);},
+  poll(){for(const {callback} of callbacks)callback();}};
+}
+const httpUrl='https://substrate.office.com/m365Copilot/Chat';
+const flush=()=>Promise.resolve().then(()=>Promise.resolve());
+
+test('document-start fetch discovery observes successful resource headers without reading bodies or changing promise identity',async()=>{
+ let resolve;const pending=new Promise(done=>resolve=done),h=discoveryHarness({nativeFetch(){return pending;}}),token=jwt({jti:'fetch'});
+ const options={method:'POST',headers:new Headers({authorization:'Bearer '+token}),get body(){throw Error('observer read request body');}};
+ const sentinel={caller:true},actual=h.env.fetch.call(sentinel,httpUrl,options);
+ assert.equal(actual,pending);assert.equal(h.fetchCalls.length,1);assert.equal(h.fetchCalls[0].thisValue,sentinel);
+ assert.equal(h.fetchCalls[0].args[0],httpUrl);assert.equal(h.fetchCalls[0].args[1],options);assert.equal(h.controller.read(),null);
+ const response={ok:true,get body(){throw Error('observer read response body');},clone(){throw Error('observer cloned response');}};
+ resolve(response);assert.equal(await actual,response);await flush();
+ assert.equal(h.controller.read().token,token);assert.equal(h.controller.read().source,'fetch-header');assert.deepEqual(h.effects,[]);
+});
+
+test('fetch discovery respects native Request header overrides, URL coercion, and internal request suppression',async()=>{
+ const a=jwt({jti:'request-a'}),b=jwt({jti:'request-b'});
+ const cases=[
+  [new Request(httpUrl,{headers:{authorization:'Bearer '+a}}),undefined,a],
+  [new Request(httpUrl,{headers:{authorization:'Bearer '+a}}),{headers:undefined},a],
+  [new Request(httpUrl,{headers:{authorization:'Bearer '+a}}),{headers:new Headers()},null],
+  [new Request(httpUrl,{headers:{authorization:'Bearer '+a}}),{headers:{authorization:'Bearer '+b}},b],
+  [new URL(httpUrl),{headers:[['authorization','Bearer '+b]]},b],
+ ];
+ for(const [input,init,expected] of cases){const h=discoveryHarness();await h.env.fetch(input,init);await flush();assert.equal(h.controller.read()?.token??null,expected);}
+ const own=discoveryHarness(),init={headers:{authorization:'Bearer '+a}};
+ Object.defineProperty(init,Symbol.for('isc4.m365.internal-request'),{value:true});
+ await own.env.fetch(httpUrl,init);await flush();assert.equal(own.controller.read(),null);
+ let coercions=0;
+ const urlLike={toString(){coercions++;return httpUrl;}},coerced=discoveryHarness({nativeFetch(url){String(url);return Promise.resolve({ok:true});}});
+ await coerced.env.fetch(urlLike,{headers:{authorization:'Bearer '+a}});await flush();assert.equal(coercions,1);assert.equal(coerced.controller.read(),null);
+});
+
+test('fetch discovery preserves native throws and rejections and ignores unsuccessful or unrelated resource requests',async()=>{
+ const failure=new TypeError('synthetic native failure'),token=jwt();
+ const thrown=discoveryHarness({nativeFetch(){throw failure;}});
+ assert.throws(()=>thrown.env.fetch(httpUrl,{headers:{authorization:'Bearer '+token}}),error=>error===failure);
+ const rejected=Promise.reject(failure),h=discoveryHarness({nativeFetch(){return rejected;}});
+ assert.equal(h.env.fetch(httpUrl,{headers:{authorization:'Bearer '+token}}),rejected);await assert.rejects(rejected,error=>error===failure);await flush();assert.equal(h.controller.read(),null);
+ for(const url of ['https://example.test/m365Copilot/Chat','https://substrate.office.com.example.test/m365Copilot/Chat','http://substrate.office.com/m365Copilot/Chat',
+  'https://user:password@substrate.office.com/m365Copilot/Chat','https://substrate.office.com:444/m365Copilot/Chat','https://substrate.office.com/other/Chat']){
+  const outside=discoveryHarness();await outside.env.fetch(url,{headers:{authorization:'Bearer '+token}});await flush();assert.equal(outside.controller.read(),null,url);
+ }
+ const denied=discoveryHarness({nativeFetch(){return Promise.resolve({ok:false,status:401});}});await denied.env.fetch(httpUrl,{headers:{authorization:'Bearer '+token}});await flush();assert.equal(denied.controller.read(),null);
+ for(const token of [jwt({aud:'https://graph.microsoft.com'}),jwt({oid:'invalid'}),jwt({nbf:'invalid'}),jwe()]){
+  const wrong=discoveryHarness();await wrong.env.fetch(httpUrl,{headers:{authorization:'Bearer '+token}});await flush();assert.equal(wrong.controller.read(),null);
+ }
+});
+
+test('native discovery supports only the two exact substrate resource aliases and allowed audiences',async()=>{
+ for(const host of ['substrate.office.com','substrate.svc.cloud.microsoft'])for(const audience of ['https://'+host,'https://'+host+'/sydney']){
+  const token=jwt({aud:audience}),h=discoveryHarness();await h.env.fetch('https://'+host+'/m365Copilot/Chat',{headers:{authorization:'Bearer '+token}});await flush();
+  assert.equal(h.controller.read()?.token,token,host+' '+audience);
+  const ws=harness();ws.open(socketUrl(token).replace('substrate.office.com',host));assert.equal(ws.controller.read()?.token,token);
+ }
+});
+
+test('fetch rediscovery and exporter requests cannot renew an original capture deadline',async()=>{
+ const token=jwt({jti:'same-fetch-token'}),h=discoveryHarness();
+ await h.env.fetch(httpUrl,{headers:{authorization:'Bearer '+token}});await flush();assert.equal(h.controller.read().capturedAt,NOW);
+ h.tick(200000);await h.env.fetch(httpUrl,{headers:{authorization:'Bearer '+token}});await flush();assert.equal(h.controller.read().capturedAt,NOW);
+ h.tick(100001);assert.equal(h.controller.read(),null);
+ await h.env.fetch(httpUrl,{headers:{authorization:'Bearer '+token}});await flush();assert.equal(h.controller.read(),null);assert.equal(h.controller.status().state,'expired');
+});
+
+test('XHR discovery preserves native method values and observes only successful Authorization JWT use',()=>{
+ const seen=[],failure=new TypeError('synthetic XHR native failure'),token=jwt({jti:'xhr'});
+ class NativeXHR extends EventTarget{
+  open(...args){if(args[1]==='THROW')throw failure;seen.push(['open',this,args]);return 'opened';}
+  setRequestHeader(...args){if(args[0]==='THROW')throw failure;seen.push(['header',this,args]);return 'header-set';}
+  send(...args){seen.push(['send',this,args]);return 'sent';}
+ }
+ const h=discoveryHarness({XMLHttpRequest:NativeXHR}),xhr=new h.env.XMLHttpRequest(),body={private:true};
+ assert.equal(xhr.open('POST',httpUrl,false),'opened');assert.equal(xhr.setRequestHeader('Authorization','Bearer '+token),'header-set');
+ assert.equal(xhr.send(body),'sent');assert.equal(seen.at(-1)[2][0],body);assert.equal(h.controller.read(),null);
+ xhr.status=200;xhr.dispatchEvent(new Event('load'));assert.equal(h.controller.read()?.token,token);assert.equal(h.controller.read().source,'xhr-header');
+ assert.throws(()=>xhr.open('GET','THROW'),error=>error===failure);assert.throws(()=>xhr.setRequestHeader('THROW','anything'),error=>error===failure);
+ const rejected=new h.env.XMLHttpRequest();rejected.open('POST',httpUrl);rejected.setRequestHeader('Authorization','Bearer '+jwt({jti:'denied'}));rejected.send();rejected.status=401;rejected.dispatchEvent(new Event('load'));
+ assert.equal(h.controller.read().token,token);assert.deepEqual(h.effects,[]);
+});
+
+test('storage discovery finds bounded raw and named JWT entries without persistence, HTTP, or opaque-token guessing',()=>{
+ for(const value of [jwt(),JSON.stringify(jwt()),JSON.stringify({secret:jwt()}),JSON.stringify({access_token:jwt()}),
+  JSON.stringify({accessToken:jwt()}),JSON.stringify({cache:{credentialType:'AccessToken',secret:jwt()}})]){
+  const h=discoveryHarness({entries:[['synthetic-cache',value]]});assert.equal(h.controller.read()?.token,jwt());assert.equal(h.controller.read().source,'msal-cache');
+  assert.equal(h.fetchCalls.length,0);assert.deepEqual(h.effects,[]);
+ }
+ for(const [key,value] of [['refreshToken',jwt()],['id-token',jwt()],['m365copilot.capture.v1',JSON.stringify({accessToken:jwt()})],
+  ['msal-bad-type',JSON.stringify({credentialType:'RefreshToken',secret:jwt()})],['opaque',jwe()],['wrong-resource',jwt({aud:'https://graph.microsoft.com'})],
+  ['templates',JSON.stringify({invocationTemplate:{accessToken:jwt()}})]]){
+  const h=discoveryHarness({entries:[[key,value]]});assert.equal(h.controller.read(),null,key);
+ }
+});
+
+test('periodic storage discovery is bounded and idempotent and never refreshes an old cache token',()=>{
+ const h=discoveryHarness({timers:true});assert.equal(h.callbacks.length,1);assert.equal(h.callbacks[0].delay,2000);
+ h.seed('late-token',JSON.stringify({secret:jwt({jti:'late-cache'})}),'sessionStorage');h.tick(2000);h.poll();
+ assert.equal(h.controller.read()?.source,'msal-cache');const original=h.controller.read().capturedAt;
+ h.tick(200000);h.poll();assert.equal(h.controller.read().capturedAt,original);
+ h.tick(100001);h.poll();assert.equal(h.controller.read(),null);h.tick(2000);h.poll();assert.equal(h.controller.read(),null);
+ installBrowserSessionCapture(h.env,{now:()=>NOW});assert.equal(h.callbacks.length,1);assert.equal(h.fetchCalls.length,0);
+ const many=Array.from({length:400},(_,index)=>['entry-'+index,'x'.repeat(40)]),bounded=discoveryHarness({entries:many});
+ assert(bounded.storageReads.length<=128);bounded.tick(2000);bounded.controller.read();assert(bounded.storageReads.length<=256);
+});
+
+test('native discovery selects a verified account from several cache candidates without inferring the active account',()=>{
+ const first=jwt({oid:OTHER,jti:'other-cache'}),intended=jwt({jti:'intended-cache'});
+ const h=discoveryHarness({entries:[['other-account',first],['intended-account',JSON.stringify({accessToken:intended})]]});
+ assert.equal(h.controller.read({oid:OID.toUpperCase(),tid:TID.toUpperCase()})?.token,intended);
+ assert.equal(h.env.__ISC4_M365_SESSION__({oid:OTHER,tid:TID})?.token,first);
+ assert.equal(h.controller.read({oid:'44444444-4444-4444-8444-444444444444',tid:TID}),null);
+ for(const selector of [null,{},OID,{oid:OID},{oid:'invalid',tid:TID}])assert.equal(h.controller.read(selector),null);
+ h.tick(300000);assert.equal(h.controller.read({oid:OID,tid:TID}),null);assert.equal(h.controller.read({oid:OTHER,tid:TID}),null);
+ assert.equal(h.fetchCalls.length,0);assert.deepEqual(h.effects,[]);
+});
+
+test('bounded storage discovery progresses past its node budget and gives both stores a turn',()=>{
+ const token=jwt({jti:'late-local-entry'}),session=jwt({oid:OTHER,jti:'session-entry'});
+ const entries=Array.from({length:128},(_,index)=>['entry-'+index,JSON.stringify({padding:'x'.repeat(60)})]);
+ entries[120]=['late-access-token',JSON.stringify({access_token:token})];
+ const h=discoveryHarness({entries,timers:true});
+ assert.equal(h.controller.read({oid:OID,tid:TID}),null);
+ h.seed('session-access-token',JSON.stringify({accessToken:session}),'sessionStorage');
+ h.tick(2000);h.poll();
+ assert.equal(h.controller.read({oid:OID,tid:TID})?.token,token);
+ assert.equal(h.controller.read({oid:OTHER,tid:TID})?.token,session);
+ assert.equal(h.fetchCalls.length,0);assert.deepEqual(h.effects,[]);
+});
+
+test('duplicate cache scans do not replace a newer header credential for the same account',async()=>{
+ const old=jwt({jti:'cache-old'}),fresh=jwt({jti:'http-fresh'}),h=discoveryHarness({entries:[['old-access-token',old]]});
+ h.tick(1000);await h.env.fetch(httpUrl,{headers:{authorization:'Bearer '+fresh}});await flush();
+ h.tick(2000);assert.equal(h.controller.read({oid:OID,tid:TID})?.token,fresh);assert.equal(h.controller.read()?.token,fresh);
+});
+
+test('XHR observation discards aborted and reused requests without replaying their old successful-load listeners',()=>{
+ class ReusedXHR extends EventTarget{open(){}setRequestHeader(){}send(){}}
+ for(const terminal of ['abort','error','timeout','loadend']){
+  const h=discoveryHarness({XMLHttpRequest:ReusedXHR}),xhr=new h.env.XMLHttpRequest();
+  xhr.open('POST',httpUrl);xhr.setRequestHeader('Authorization','Bearer '+jwt({jti:'aborted-'+terminal}));xhr.send();
+  xhr.dispatchEvent(new Event(terminal));xhr.status=200;xhr.dispatchEvent(new Event('load'));assert.equal(h.controller.read(),null,terminal);
+ }
+ const reused=discoveryHarness({XMLHttpRequest:ReusedXHR}),xhr=new reused.env.XMLHttpRequest();
+ xhr.open('POST',httpUrl);xhr.setRequestHeader('Authorization','Bearer '+jwt({jti:'reused-old'}));xhr.send();
+ xhr.open('GET','https://example.test/unrelated');xhr.send();xhr.status=200;xhr.dispatchEvent(new Event('load'));
+ assert.equal(reused.controller.read(),null);
+});
+
+test('header observation does not invoke record accessors or custom iterators beyond the native call',async()=>{
+ let reads=0,iterations=0;
+ const token=jwt(),headers={get authorization(){reads++;return 'Bearer '+token;}},h=discoveryHarness({nativeFetch(_input,init){new Headers(init.headers);return Promise.resolve({ok:true});}});
+ await h.env.fetch(httpUrl,{headers});await flush();assert.equal(reads,1);assert.equal(h.controller.read(),null);
+ const iterable={*[Symbol.iterator](){iterations++;yield ['authorization','Bearer '+token];}};
+ await h.env.fetch(httpUrl,{headers:iterable});await flush();assert.equal(iterations,1);assert.equal(h.controller.read(),null);
+});
