@@ -1,4 +1,4 @@
-import { matchProvider } from "../src/providers/registry.js";
+import { isM365ManagementUrl, matchProvider } from "../src/providers/registry.js";
 import { capturePage } from "../src/providers/capture.js";
 import { normalizeProviderResponse } from "../src/providers/api.js";
 import { parseDocument } from "../src/document.js";
@@ -34,7 +34,10 @@ async function handle(message) {
     case "isc4.capture": case "isc4.capture.full": {
       const tab = await chrome.tabs.get(message.tabId);
       const provider = matchProvider(tab.url || "");
-      if (!provider) throw new Error("This page has no supported conversation adapter. Open a supported AI conversation.");
+      if (!provider) {
+        if (isM365ManagementUrl(tab.url || "")) throw new Error("This M365 page is a session/history shell. Choose M365 session / history tools, or open a visible Copilot conversation before capturing.");
+        throw new Error("This page has no supported conversation adapter. Open a supported AI conversation.");
+      }
       if (message.type === "isc4.capture.full" || provider.id === "chatgpt" && message.mode !== "visible") {
         if (provider.id !== "chatgpt") throw new Error("Full current-conversation loading is available for ChatGPT /c/ chats. M365 uses its separate history workflow; other adapters remain visible-only.");
         const results = await chrome.scripting.executeScript({target: {tabId: tab.id}, world: "MAIN", func: loadChatGPTConversation, args: [tab.url]});
@@ -64,7 +67,13 @@ async function handle(message) {
       }
       if (!document) {
         const results = await chrome.scripting.executeScript({target: {tabId: tab.id}, world: "ISOLATED", func: capturePage, args: [provider.id]});
-        document = readCaptureResult(results, provider.id);
+        try { document = readCaptureResult(results, provider.id); }
+        catch (error) {
+          if (provider.id === "m365" && error.code === "CAPTURE_PAGE_UNREADABLE" && error.message.startsWith("No visible conversation messages")) {
+            error.message = "No visible M365 conversation messages were found. Open a conversation before capturing, or choose M365 session / history tools to check the browser session and history.";
+          }
+          throw error;
+        }
       }
       if (document.provider !== provider.id) throw new Error("Captured provider identity does not match the selected tab.");
       if (document.url !== tab.url || (await chrome.tabs.get(tab.id)).url !== tab.url) throw new Error("The conversation tab changed during capture. Capture again on the intended chat; no snapshot was saved.");
@@ -73,7 +82,7 @@ async function handle(message) {
     }
     case "isc4.m365.manage": {
       const tab = await chrome.tabs.get(message.tabId);
-      if (matchProvider(tab.url || "")?.id !== "m365") throw new Error("Open the intended M365 Copilot tab first.");
+      if (!isM365ManagementUrl(tab.url || "")) throw new Error("Open the intended M365 Copilot tab first.");
       const frames = await chrome.scripting.executeScript({target: {tabId: tab.id, allFrames: true}, world: "MAIN", func: probeM365SessionFrame});
       const selected = chooseM365ManagementTarget(frames);
       await chrome.scripting.executeScript({target: {tabId: tab.id, ...selected.target}, world: "MAIN", files: ["m365-management.js"]});

@@ -4,6 +4,9 @@ const { spawn } = require('node:child_process');
 const path = require('node:path');
 const fixtures = require('./fixtures/providers/sites.cjs');
 const chatgptTurns = require('./fixtures/providers/chatgpt-turns.cjs');
+const m365Base = fixtures.find(fixture => fixture.id === 'm365');
+const m365Roots = ['https://copilot.cloud.microsoft/', 'https://copilot.cloud.microsoft/?auth=2',
+  'https://copilot.cloud.microsoft/en-us/', 'https://copilot.cloud.microsoft/vi'].map(url => ({...m365Base, url}));
 
 test('registry has exact host/path coverage and honest capabilities', async () => {
   const { PROVIDERS, matchProvider, providerForId, CAPTURE_MATCHES } = await import('../src/providers/registry.js');
@@ -33,6 +36,42 @@ test('registry has exact host/path coverage and honest capabilities', async () =
   ]) assert.equal(matchProvider(url)?.id, id);
 });
 
+test('Copilot cloud root routes capture conversations while M365 shell management stays independent', async () => {
+  const { matchProvider, isM365ManagementUrl } = await import('../src/providers/registry.js');
+  const { capturePage } = await import('../src/providers/capture.js');
+  for (const fixture of m365Roots) assert.equal(matchProvider(fixture.url)?.id, 'm365', fixture.url);
+  for (const host of ['m365.cloud.microsoft', 'copilot.cloud.microsoft', 'm365.microsoft.com', 'microsoft365.com', 'www.microsoft365.com']) {
+    for (const suffix of ['/', '/en-us/', '/apps/?from=portal', '/settings']) {
+      const url = 'https://' + host + suffix;
+      assert.equal(isM365ManagementUrl(url), true, url);
+      if (host !== 'copilot.cloud.microsoft' || !['/', '/en-us/'].includes(suffix)) assert.equal(matchProvider(url), null, url);
+    }
+    for (const suffix of ['/chat/conversation/fixture', '/vi-vn/copilot/fixture']) {
+      assert.equal(matchProvider('https://' + host + suffix)?.id, 'm365');
+    }
+  }
+  const invalid = ['https://copilot.cloud.microsoft.example.test/', 'https://cloud.microsoft/',
+    'https://office.com/', 'https://copilot.microsoft.com/', 'https://teams.microsoft.com/',
+    'https://copilot.cloud.microsoft:8443/chat', 'https://user@copilot.cloud.microsoft/chat',
+    'https://user:secret@m365.cloud.microsoft/chat', 'http://copilot.cloud.microsoft/', 'not a url'];
+  for (const url of invalid) {
+    assert.equal(isM365ManagementUrl(url), false, url);
+    if (url !== 'https://copilot.microsoft.com/') assert.equal(matchProvider(url), null, url);
+  }
+  assert.equal(matchProvider('https://copilot.microsoft.com/')?.id, 'consumer-copilot');
+  const originalLocation = Object.getOwnPropertyDescriptor(globalThis, 'location');
+  try {
+    for (const url of [...invalid.filter(value => value !== 'not a url'), 'https://copilot.cloud.microsoft/settings', 'https://m365.cloud.microsoft/']) {
+      Object.defineProperty(globalThis, 'location', {value: {href: url}, configurable: true});
+      const result = await capturePage('m365');
+      assert.equal(result.captureError?.message, 'Unsupported or ambiguous conversation page', url);
+    }
+  } finally {
+    if (originalLocation) Object.defineProperty(globalThis, 'location', originalLocation);
+    else delete globalThis.location;
+  }
+});
+
 test('serialized capture runs in Chromium for all 16 semantic fixtures', { timeout: 120000 }, async () => {
   const { capturePage } = await import('../src/providers/capture.js');
   const runner = path.join(__dirname, 'fixtures/providers/run-browser.py');
@@ -43,9 +82,9 @@ test('serialized capture runs in Chromium for all 16 semantic fixtures', { timeo
     child.stderr.on('data', data => { stderr += data; });
     child.on('error', reject);
     child.on('close', code => code === 0 ? resolve(JSON.parse(stdout)) : reject(new Error(`Browser fixture exit ${code}: ${stderr}`)));
-    child.stdin.end(JSON.stringify({ source: capturePage.toString(), fixtures: [...fixtures,...chatgptTurns] }));
+    child.stdin.end(JSON.stringify({ source: capturePage.toString(), fixtures: [...fixtures,...chatgptTurns,...m365Roots] }));
   });
-  assert.equal(results.length, fixtures.length+chatgptTurns.length);
+  assert.equal(results.length, fixtures.length+chatgptTurns.length+m365Roots.length);
   for (const result of results) {
     const doc = result.document;
     assert.equal(doc.provider, result.id);

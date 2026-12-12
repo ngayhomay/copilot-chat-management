@@ -1,0 +1,52 @@
+{
+  "version": "3.1.5",
+  "verifiedOn": "2026-12-11",
+  "nodeVersion": "v25.9.0",
+  "bunVersion": "1.4.3",
+  "uvVersion": "0.9.17",
+  "moduleTests": {
+    "command": "node --test --test-reporter=tap tests/*.test.cjs",
+    "passed": 350,
+    "failed": 0,
+    "cancelled": 0,
+    "skipped": 0
+  },
+  "releaseIntegrityTests": {
+    "command": "uv run python -m unittest discover -s tests -p test_release.py",
+    "passed": 6,
+    "failed": 0
+  },
+  "mv3Checks": {
+    "command": "uv run tests/extension_checks.py",
+    "chromium": {
+      "passed": 45,
+      "version": "145.0.7632.6"
+    },
+    "msedge": {
+      "passed": 45,
+      "version": "158.0.4370.61",
+      "environment": "ISC4_BROWSER_CHANNEL=msedge"
+    }
+  },
+  "directUserscriptRuntime": {
+    "command": "uv run tests/userscript_session_checks.py",
+    "chromium": {
+      "passed": 8,
+      "version": "145.0.7632.6"
+    },
+    "msedge": {
+      "passed": 8,
+      "version": "158.0.4370.61",
+      "environment": "ISC4_BROWSER_CHANNEL=msedge"
+    },
+    "managerInstallation": "NOT RUN",
+    "scope": "Generated userscript MAIN-world document_start runtime on synthetic top-level pages, respecting metadata matches and noframes"
+  },
+  "m365Scenarios": 35,
+  "nativeSessionUnitTests": 32,
+  "sessionStatusUnitTests": 7,
+  "frameRoutingUnitTests": 12,
+  "donorCommit": "a81c91c6509d4c020fc24ec64aaab67cba798771",
+  "scope": "Synthetic provider/M365 sockets/APIs and Notion fixtures only. Disposable browser profiles, no personal profile, real credential, tenant or provider-history deletion.",
+  "liveTenantAcceptance": "NOT RUN"
+}

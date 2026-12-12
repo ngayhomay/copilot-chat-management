@@ -4,15 +4,18 @@ const assert=require('node:assert/strict');
 const vm=require('node:vm');
 const {probeM365SessionFrame,chooseM365ManagementTarget}=require('../extension/m365-session-target.js');
 
-const token='PRIVATE_SESSION_TOKEN_'.repeat(4);
 const NOW=Date.UTC(2026,11,11,12);
+const OID='11111111-1111-4111-8111-111111111111',TID='22222222-2222-4222-8222-222222222222';
+const b64=value=>Buffer.from(typeof value==='string'?value:JSON.stringify(value)).toString('base64url');
+const token=[b64({alg:'dir',enc:'A256GCM'}),'',b64('PRIVATE_IV_12'),b64('PRIVATE_SESSION_TOKEN_'.repeat(4)),b64('PRIVATE_TAG_16')].join('.');
+const jwt=(changes={})=>[b64({typ:'JWT',alg:'RS256'}),b64({oid:OID,tid:TID,aud:'https://substrate.office.com/sydney',exp:NOW/1000+3600,...changes}),'TEST_SIGNATURE'].join('.');
 const endpoint='wss://substrate.office.com/m365Copilot/Chathub/11111111-1111-4111-8111-111111111111@22222222-2222-4222-8222-222222222222?scenario=OfficeWeb';
 const companion=(changes={})=>JSON.stringify({accessToken:token,endpoint,endpointConfirmed:true,tokenSource:'websocket-url',
   origin:'https://m365.cloud.microsoft',capturedAt:new Date(NOW).toISOString(),...changes});
 const result=(frameId,hasCapture=false,documentId='document-'+frameId,supported=true)=>({frameId,documentId,result:{supported,hasCapture}});
 function probe({page='https://m365.cloud.microsoft/chat',native=null,stored=null,storageThrows=false,accessorThrows=false}={}) {
   const effects=[];
-  const context={URL,Date:class extends Date {static now(){return NOW;}},location:{href:page},window:{__ISC4_M365_SESSION__(){
+  const context={URL,TextDecoder,atob,Date:class extends Date {static now(){return NOW;}},location:{href:page},window:{__ISC4_M365_SESSION__(){
     if(accessorThrows)throw Error('PRIVATE_ACCESSOR_ERROR');
     return native;
   }},localStorage:{
@@ -61,7 +64,7 @@ test('serialized frame probe supports exactly five M365 HTTPS origins',()=>{
 test('frame probe reports presence only and never serializes native or companion credential data',()=>{
   for(const input of [
     {native:{token,oid:'PRIVATE_OID',tid:'PRIVATE_TENANT',origin:'PRIVATE_ORIGIN'}},
-    {stored:companion({claims:{oid:'PRIVATE_OID'},invocationTemplate:{message:'PRIVATE_CHAT'}})},
+    {stored:companion({claims:{oid:OID,tid:TID},invocationTemplate:{message:'PRIVATE_CHAT'}})},
     {accessorThrows:true,stored:companion()}
   ]) {
     const checked=probe(input);
@@ -92,13 +95,66 @@ test('stale, unconfirmed, wrong-origin or out-of-scope top capture cannot hide a
 });
 
 test('companion routing hints accept confirmed current-origin sessions within the freshness window',()=>{
-  for(const tokenSource of ['websocket-url','fetch-header','xhr-header','msal-cache']) {
-    for(const capturedAt of [NOW-300000,NOW,NOW+30000]) {
-      for(const path of ['Chathub','ChathubV2']) {
-        assert.deepEqual(probe({stored:companion({tokenSource,capturedAt:new Date(capturedAt).toISOString(),endpoint:endpoint.replace('Chathub',path)})}).value,
-          {supported:true,hasCapture:true});
+  for(const accessToken of [token,jwt()]) {
+    for(const tokenSource of accessToken===token?['websocket-url']:['websocket-url','fetch-header','xhr-header','msal-cache']) {
+      for(const capturedAt of [NOW-299999,NOW,NOW+30000]) {
+        for(const path of ['Chathub','ChathubV2']) {
+          for(const host of ['substrate.office.com','substrate.svc.cloud.microsoft']) {
+            assert.deepEqual(probe({stored:companion({accessToken,tokenSource,capturedAt:new Date(capturedAt).toISOString(),
+              endpoint:endpoint.replace('Chathub',path).replace('substrate.office.com',host)})}).value,{supported:true,hasCapture:true});
+          }
+        }
       }
     }
+  }
+});
+
+test('fresh companion JWT without socket metadata routes to its iframe using token account and resource claims',()=>{
+  for(const tokenSource of ['websocket-url','fetch-header','xhr-header','msal-cache']) {
+    for(const aud of ['https://substrate.office.com/sydney','https://substrate.office.com',
+      'https://substrate.svc.cloud.microsoft/sydney','https://substrate.svc.cloud.microsoft',['https://graph.microsoft.com','https://substrate.office.com/sydney']]) {
+      const stored=companion({accessToken:jwt({aud}),tokenSource,endpoint:undefined,endpointConfirmed:undefined});
+      const frame=probe({stored}).value;
+      assert.deepEqual(frame,{supported:true,hasCapture:true});
+      assert.deepEqual(chooseM365ManagementTarget([result(0),{frameId:4,documentId:'jwt-only-companion-frame',result:frame}]),
+        {target:{documentIds:['jwt-only-companion-frame']},embedded:true});
+    }
+  }
+  assert.deepEqual(probe({stored:companion({accessToken:jwt(),endpointConfirmed:false})}).value,{supported:true,hasCapture:true});
+});
+
+test('JWT-only companion hints reject stale captures, expired tokens and malformed resource or account claims',()=>{
+  const base={accessToken:jwt(),tokenSource:'fetch-header',endpoint:undefined,endpointConfirmed:undefined};
+  for(const changes of [
+    {capturedAt:new Date(NOW-300000).toISOString()},{capturedAt:new Date(NOW+30001).toISOString()},
+    {origin:'https://copilot.cloud.microsoft'},
+    {accessToken:jwt({aud:'https://graph.microsoft.com'})},{accessToken:jwt({aud:'https://substrate.office.com/sydney.evil'})},
+    {accessToken:jwt({aud:'https://substrate.svc.cloud.microsoft.evil/sydney'})},
+    {accessToken:jwt({oid:'------------------------------------'})},{accessToken:jwt({tid:'not-a-tenant'})},
+    {accessToken:jwt({exp:NOW/1000+30})},{accessToken:jwt({exp:String(NOW/1000+3600)})},
+    {accessToken:jwt({nbf:NOW/1000+31})},{accessToken:jwt({nbf:'not-a-number'})},
+    {accessToken:jwt({exp:undefined})},{accessToken:jwt({oid:undefined})},{accessToken:jwt({tid:undefined})},
+    {claims:{oid:'99999999-9999-4999-8999-999999999999'}},{claims:{tid:'99999999-9999-4999-8999-999999999999'}},
+    {claims:{aud:'https://graph.microsoft.com'}},{claims:{exp:NOW/1000+7200}},
+    {endpoint:endpoint.replace('11111111-1111-4111-8111-111111111111','99999999-9999-4999-8999-999999999999')},
+    {endpoint:endpoint.replace('substrate.office.com','substrate.svc.cloud.microsoft.evil')},
+    {endpoint:endpoint+'&access_token=PRIVATE_TOKEN'},
+    {accessToken:'eyJhbGciOiJSUzI1NiJ9.not-json.SIGNATURE'},{tokenSource:'cookie'}
+  ]) assert.deepEqual(probe({stored:companion({...base,...changes})}).value,{supported:true,hasCapture:false},JSON.stringify(changes));
+});
+
+test('opaque companion hints require confirmed supported ChatHub socket and actual supported JWE structure',()=>{
+  for(const changes of [
+    {tokenSource:'fetch-header'},{tokenSource:'xhr-header'},{tokenSource:'msal-cache'},
+    {endpoint:undefined},{endpoint:''},{endpointConfirmed:false},
+    {accessToken:'PRIVATE_SESSION_TOKEN_'.repeat(4)},
+    {accessToken:[b64({alg:'none',enc:'A256GCM'}),'',b64('iv'),b64('encrypted'),b64('tag')].join('.')},
+    {accessToken:[b64({alg:'dir',enc:'unsupported'}),'',b64('iv'),b64('encrypted'),b64('tag')].join('.')},
+    {endpoint:endpoint.replace('substrate.office.com','substrate.svc.cloud.microsoft.evil')}
+  ]) assert.deepEqual(probe({stored:companion(changes)}).value,{supported:true,hasCapture:false});
+  for(const alg of ['RSA-OAEP','RSA-OAEP-256']) {
+    const rsa=[b64({alg,enc:'A256GCM'}),b64('wrapped-key'),b64('iv'),b64('encrypted'),b64('tag')].join('.');
+    assert.deepEqual(probe({stored:companion({accessToken:rsa})}).value,{supported:true,hasCapture:true});
   }
 });
 
@@ -139,8 +195,21 @@ test('M365 background injects only into the chosen document and does not retry n
     calls.length=0;failure=false;frames=[result(0),result(4,true),result(8,true)];
     assert.equal((await rpc()).code,'M365_SESSION_FRAME_AMBIGUOUS');assert.equal(calls.length,1);
 
-    calls.length=0;url='https://copilot.microsoft.com/';
-    assert.equal((await rpc()).ok,false);assert.equal(calls.length,0);
+    frames=[result(0)];
+    for(const host of ['m365.cloud.microsoft','copilot.cloud.microsoft','m365.microsoft.com','microsoft365.com','www.microsoft365.com']) {
+      for(const path of ['/','/en-us','/shell']) {
+        calls.length=0;url='https://'+host+path;
+        assert.deepEqual(await rpc(),{ok:true,embedded:false},url);
+        assert.equal(calls.length,2);
+        assert.deepEqual(calls[1].target,{tabId:123,documentIds:['document-0']});
+      }
+    }
+    for(const unsupported of ['https://copilot.microsoft.com/','http://m365.cloud.microsoft/',
+      'https://m365.cloud.microsoft.example.test/','https://user:password@m365.cloud.microsoft/',
+      'https://m365.cloud.microsoft:8443/','https://substrate.svc.cloud.microsoft/']) {
+      calls.length=0;url=unsupported;
+      assert.equal((await rpc()).ok,false);assert.equal(calls.length,0,unsupported);
+    }
     assert.deepEqual(storageWrites,[]);
   } finally {
     if(previousChrome===undefined)delete global.chrome;else global.chrome=previousChrome;

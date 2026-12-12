@@ -7,6 +7,24 @@ import { DeleteCore, remainingReviewRows } from "./delete-core.js";
 import { QuickPruneCore } from "./quick-prune-core.js";
 import { selectKnownRows } from "./selection.js";
 
+export function installExportStyles(shadow, css) {
+  const doc = shadow.ownerDocument;
+  try {
+    const Sheet = doc.defaultView?.CSSStyleSheet;
+    if (typeof Sheet === "function" && "adoptedStyleSheets" in shadow) {
+      const sheet = new Sheet();
+      if (typeof sheet.replaceSync === "function") {
+        sheet.replaceSync(css);
+        shadow.adoptedStyleSheets = [...shadow.adoptedStyleSheets, sheet];
+        return;
+      }
+    }
+  } catch { /* Older browsers may expose the API without allowing adoption. */ }
+  const style = doc.createElement("style");
+  style.textContent = css;
+  shadow.append(style);
+}
+
 export function installExportUI(core) {
   const state = {
     mode: "live", imported: [], extra: new Map(),
@@ -45,7 +63,7 @@ export function installExportUI(core) {
     if (error) refreshBrowserSessionStatus();
   }
   const browserSessionMessages = {
-    waiting: "Waiting for a chat connection. Reload this M365 tab, open a Copilot chat, then check session status.",
+    waiting: "Waiting for a chat connection or sign-in token. Reload this M365 tab, open a Copilot chat, then check session status.",
     ready: "Ready to check — choose Use browser session token.",
     expired: "Capture expired. Reload this M365 tab, open a Copilot chat, then choose Use browser session token.",
     unavailable: "Capture unavailable. Reload this M365 tab, open a Copilot chat, then check session status.",
@@ -1098,8 +1116,7 @@ export function installExportUI(core) {
     if (document.getElementById("m365ce-backup-root")) return;
     const root = el("div", {id: "m365ce-backup-root"});
     shadow = root.attachShadow({mode: "open"});
-    const styles = el("style");
-    styles.textContent = [
+    const css = [
       ":host{all:initial;position:relative;z-index:2147483646;font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#17223c;font-size:14px;line-height:1.45;color-scheme:light}",
       "*{box-sizing:border-box}[hidden]{display:none!important}button,input,select{font:inherit}button{cursor:pointer;border:1px solid #c5d0e3;border-radius:7px;background:white;color:#233452;padding:7px 11px}button:hover{background:#edf3fd}button:disabled{opacity:.5;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #68a5ff;outline-offset:2px}",
       ".primary{background:#215bc2;color:white;border-color:#215bc2}.primary:hover{background:#194b9e}.danger{background:#ae302a;color:white;border-color:#ae302a}.danger:hover{background:#8a211d}.danger-link{color:#a02d28;border-color:#e5c3c0}.float{position:fixed;right:18px;bottom:18px;box-shadow:0 4px 22px #10234f40;z-index:2147483647;padding:12px 18px;font-weight:650}",
@@ -1112,6 +1129,7 @@ export function installExportUI(core) {
       ".delete-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:12px 0;padding:12px;border:1px solid #ead6d2;border-radius:8px;background:#fff9f7}.delete-actions .muted{flex-basis:100%}.delete-backdrop{position:fixed;inset:0;background:#17253d99;z-index:2147483647;display:flex;justify-content:center;align-items:center;padding:16px}.delete-panel{width:min(1120px,100%);max-height:95vh;overflow:auto;background:white;border-radius:12px;padding:22px;box-shadow:0 18px 70px #09152c66}.delete-panel h2{margin:0;font-size:21px}.delete-panel h3{margin:0 0 8px}.delete-warning{background:#fff1ee;border-left:4px solid #b6392e;padding:10px 12px;color:#79251e}.delete-table-wrap{max-height:35vh;overflow:auto;border:1px solid #e3d5d2;border-radius:8px;margin:12px 0}.delete-panel td:first-child{min-width:180px;max-width:380px;overflow-wrap:anywhere}.review-approval{display:flex;margin-top:8px;font-size:12px;max-width:280px}.delete-final{padding:16px;background:#fff7f3;border:1px solid #e8c5bc;border-radius:8px;margin-top:14px}.delete-final label{display:flex;align-items:flex-start;margin:12px 0}.delete-final .field{margin-right:10px;min-width:220px}.delete-preview{margin:12px 0}.delete-preview pre{max-height:28vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:#f3f6fa;padding:12px;font:12px/1.6 ui-monospace,Consolas,monospace}.delete-cell{white-space:nowrap}",
       "@media(max-width:700px){.backdrop{padding:5px}.panel{padding:12px;max-height:98vh}.table-wrap .source-cell,.table-wrap .date-cell,.table-wrap th:nth-child(3),.table-wrap th:nth-child(4){display:none}.header h1{font-size:18px}.table-wrap{max-height:42vh}.delete-table-wrap table,.delete-table-wrap tbody{display:block}.delete-table-wrap thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.delete-table-wrap tr{display:grid;grid-template-columns:minmax(0,1fr) auto}.delete-table-wrap td{min-width:0;overflow-wrap:anywhere}.delete-table-wrap td:nth-child(3),.delete-table-wrap td:nth-child(4){grid-column:1/-1}.delete-table-wrap td:nth-child(2)::before{content:'Records: ';font-weight:600}.delete-table-wrap td:nth-child(4)::before{content:'Result: ';font-weight:600}.delete-table-wrap label{white-space:normal}.delete-panel button{min-height:44px}}"
     ].join("\n");
+    installExportStyles(shadow, css);
     const opener = button("open-exporter", "ISC4 · M365 tools", () => open(), "float primary");
     panel = el("div", {class: "backdrop", hidden: true});
     const box = el("section", {class: "panel", role: "dialog", "aria-modal": "true", "aria-label": "ISC4 M365 history tools"});
@@ -1150,7 +1168,8 @@ export function installExportUI(core) {
     const browserSessionRow = el("div", {class: "row notice", "aria-label": "Browser session"});
     browserSessionRow.append(button("import-browser-session", "Use browser session token", importBrowserSession),
       button("refresh-browser-session", "Check session status (local only)", refreshBrowserSessionStatus),
-      el("span", {id: "browser-session-status", role: "status", "aria-live": "polite", "data-state": "waiting"}, browserSessionMessages.waiting));
+      el("span", {id: "browser-session-status", role: "status", "aria-live": "polite", "data-state": "waiting"}, browserSessionMessages.waiting),
+      el("span", {id: "browser-session-help", class: "muted"}, "Browser capture checks this tab's chat connections and Microsoft sign-in session. Ready means a local token is available; choose Use browser session token to check access. Waiting does not by itself mean you are signed out."));
     statusNode = el("div", {id: "status", class: "status", role: "status", "aria-live": "polite"},
       "Open an existing chat in Copilot if the history request needs an active session.");
     const tabs = el("div", {class: "tabs", role: "tablist"});
@@ -1200,7 +1219,7 @@ export function installExportUI(core) {
       button("prune-all", "Prune all", () => beginQuickPrune(), "danger-link"),
       el("span", {class: "muted"}, "Delete selected: review records and confirm twice. Prune all: one Accept, no per-chat review, no content checks and no backup. Prune ignores selection/filter; the confirmation shows its actual scope."));
     deleteArea = el("div", {id: "delete-review", class: "delete-backdrop", hidden: true});
-    shadow.append(styles, opener, panel, deleteArea);
+    shadow.append(opener, panel, deleteArea);
     const importRow = el("div", {class: "row import-row"});
     importInput = el("input", {id: "import-files", type: "file", accept: ".json,.md,application/json,text/markdown", multiple: "", hidden: true});
     importInput.addEventListener("change", () => importFiles().catch(error => status(friendlyError(error), true)));

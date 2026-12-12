@@ -1,0 +1,115 @@
+{
+  "version": "3.1.5",
+  "browser": {
+    "channel": "chromium",
+    "version": "145.0.7632.6"
+  },
+  "userscriptSHA256": "5511b604779f38473aa6efbe54038339804f2e9eb99ad316cadaa5acb8254d00",
+  "scope": "Generated userscript runtime at document_start in disposable synthetic top-level M365 pages; no Tampermonkey installation or live tenant",
+  "results": [
+    {
+      "case": "waiting",
+      "host": "copilot.cloud.microsoft",
+      "state": "waiting",
+      "historyGETs": 0,
+      "hostRequests": 0,
+      "sockets": 0,
+      "strictCSP": true,
+      "trustedTypes": true,
+      "storageUnchanged": true,
+      "secretsInStatusDiagnosticsLogs": false,
+      "outcome": "PASS"
+    },
+    {
+      "case": "fetch-jwt",
+      "host": "m365.cloud.microsoft",
+      "state": "ready",
+      "historyGETs": 2,
+      "hostRequests": 1,
+      "sockets": 0,
+      "strictCSP": true,
+      "trustedTypes": true,
+      "storageUnchanged": true,
+      "secretsInStatusDiagnosticsLogs": false,
+      "outcome": "PASS"
+    },
+    {
+      "case": "xhr-cloud-jwt",
+      "host": "copilot.cloud.microsoft",
+      "state": "ready",
+      "historyGETs": 2,
+      "hostRequests": 1,
+      "sockets": 0,
+      "strictCSP": true,
+      "trustedTypes": true,
+      "storageUnchanged": true,
+      "secretsInStatusDiagnosticsLogs": false,
+      "outcome": "PASS"
+    },
+    {
+      "case": "cache-jwt",
+      "host": "m365.microsoft.com",
+      "state": "ready",
+      "historyGETs": 2,
+      "hostRequests": 0,
+      "sockets": 0,
+      "strictCSP": true,
+      "trustedTypes": true,
+      "storageUnchanged": true,
+      "secretsInStatusDiagnosticsLogs": false,
+      "outcome": "PASS"
+    },
+    {
+      "case": "socket-jwe",
+      "host": "microsoft365.com",
+      "state": "ready",
+      "historyGETs": 2,
+      "hostRequests": 0,
+      "sockets": 1,
+      "strictCSP": true,
+      "trustedTypes": true,
+      "storageUnchanged": true,
+      "secretsInStatusDiagnosticsLogs": false,
+      "outcome": "PASS"
+    },
+    {
+      "case": "wrong-resource",
+      "host": "www.microsoft365.com",
+      "state": "waiting",
+      "historyGETs": 0,
+      "hostRequests": 1,
+      "sockets": 0,
+      "strictCSP": true,
+      "trustedTypes": true,
+      "storageUnchanged": true,
+      "secretsInStatusDiagnosticsLogs": false,
+      "outcome": "PASS"
+    },
+    {
+      "case": "csp-blocked",
+      "host": "copilot.cloud.microsoft",
+      "state": "waiting",
+      "historyGETs": 0,
+      "hostRequests": 0,
+      "sockets": 0,
+      "strictCSP": true,
+      "trustedTypes": true,
+      "storageUnchanged": true,
+      "secretsInStatusDiagnosticsLogs": false,
+      "outcome": "PASS"
+    },
+    {
+      "case": "top-only",
+      "host": "m365.cloud.microsoft",
+      "state": "waiting",
+      "historyGETs": 0,
+      "hostRequests": 0,
+      "sockets": 0,
+      "strictCSP": true,
+      "trustedTypes": true,
+      "storageUnchanged": true,
+      "secretsInStatusDiagnosticsLogs": false,
+      "outcome": "PASS"
+    }
+  ]
+}

@@ -38,7 +38,10 @@ export async function capturePage(providerId) {
     'google-search-ai': { hosts: ['www.google.com', 'google.com', 'www.google.co.uk', 'google.co.uk', 'www.google.com.hk', 'google.com.hk'], path: /^\/search$/,
       user: '[data-scope-id="ai-mode"] .user-query, [data-testid="aim-user-query"]', assistant: '[data-scope-id="ai-mode"] .model-response, [data-testid="aim-response"], [data-subtree="aimc"]' },
   };
-  const matches = Object.keys(adapters).filter(id => adapters[id].hosts.includes(url.hostname) && adapters[id].path.test(url.pathname) &&
+  const copilotRoot = url.hostname === 'copilot.cloud.microsoft' && /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/?)?$/.test(url.pathname);
+  const matches = Object.keys(adapters).filter(id => adapters[id].hosts.includes(url.hostname) &&
+    (id !== 'm365' || !url.port && !url.username && !url.password) &&
+    (adapters[id].path.test(url.pathname) || id === 'm365' && copilotRoot) &&
     (id !== 'google-search-ai' || url.searchParams.get('udm') === '50' || url.searchParams.get('aep') === '1' || url.searchParams.has('mtid')));
   if (url.protocol !== 'https:' || matches.length !== 1 || (providerId && matches[0] !== providerId)) {
     throw new Error('Unsupported or ambiguous conversation page');

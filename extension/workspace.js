@@ -1,5 +1,5 @@
 import { importDocuments, parseDocument, selectMessages, combineDocuments, stableDocumentId } from "../src/document.js";
-import { matchProvider } from "../src/providers/registry.js";
+import { isM365ManagementUrl, matchProvider } from "../src/providers/registry.js";
 import { toMarkdown, blockMarkdown } from "../src/export/markdown.js";
 import { renderDocument, markdownToHtml } from "../src/export/html.js";
 import { exportDocx, exportPng, exportAssetZip, exportLimitations } from "../src/export/files.js";
@@ -92,7 +92,7 @@ function updateCount() {
   $("all-messages").indeterminate = selected.size > 0 && selected.size < total;
   for (const id of ["export", "preview", "copy", "notion-write"]) $(id).disabled = selected.size === 0;
   const tab = $("source-tab").selectedOptions[0];
-  $("manage-m365").hidden = tab?.dataset.provider !== "m365";
+  $("manage-m365").hidden = tab?.dataset.m365Management !== "true";
 }
 function openDocument(id) {
   activeId = id; selected = new Set(active()?.messages.map(message => message.id) || []);
@@ -107,9 +107,12 @@ async function refreshTabs() {
   const previous = $("source-tab").value;
   const tabs = await chrome.tabs.query({});
   $("source-tab").replaceChildren(new Option("Choose a supported tab", ""));
-  for (const tab of tabs.filter(tab => tab.id && matchProvider(tab.url || ""))) {
-    const option = new Option(`${matchProvider(tab.url).name} · ${tab.title || tab.url}`, String(tab.id));
-    option.dataset.provider = matchProvider(tab.url).id;
+  for (const tab of tabs) {
+    const provider = matchProvider(tab.url || ""), m365Management = isM365ManagementUrl(tab.url || "");
+    if (!tab.id || !provider && !m365Management) continue;
+    const option = new Option(`${provider?.name || "Microsoft 365 Copilot"} · ${tab.title || tab.url}`, String(tab.id));
+    option.dataset.provider = provider?.id || "";
+    option.dataset.m365Management = String(m365Management);
     $("source-tab").append(option);
   }
   if ([...$("source-tab").options].some(option => option.value === previous)) $("source-tab").value = previous;
@@ -134,6 +137,11 @@ function action(id, run) {
 action("capture", async () => {
   const tabId = Number($("source-tab").value);
   if (!tabId) throw new Error("Choose a supported conversation tab.");
+  const tab = await chrome.tabs.get(tabId);
+  if (isM365ManagementUrl(tab.url || "") && !matchProvider(tab.url || "")) {
+    status("This M365 page is a session/history shell. Choose M365 history tools, or open a visible Copilot conversation before capturing.");
+    return;
+  }
   const mode = $("capture-mode").value;
   await tabPermission(tabId); status(mode === "visible" ? "Capturing visible content only…" : "Loading the current conversation…");
   const result = await rpc("isc4.capture", {tabId, mode}); await reload(result.document.id);
@@ -144,6 +152,11 @@ action("capture", async () => {
 action("capture-diagnostics", async () => {
   const tabId = Number($("source-tab").value);
   if (!tabId) throw new Error("Choose the conversation tab to diagnose.");
+  const tab = await chrome.tabs.get(tabId);
+  if (isM365ManagementUrl(tab.url || "") && !matchProvider(tab.url || "")) {
+    status("Open a visible Copilot conversation to diagnose capture, or choose M365 history tools to check the browser session.");
+    return;
+  }
   await tabPermission(tabId);
   const {diagnostics} = await rpc("isc4.capture.diagnose", {tabId});
   download(new Blob([JSON.stringify(diagnostics, null, 2)], {type: "application/json"}), "ISC4-capture-diagnostics.json");
