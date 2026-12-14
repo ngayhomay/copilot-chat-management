@@ -6,7 +6,8 @@ export function diagnoseCapturePage() {
     '[data-turn="user"]', '[data-turn="assistant"]',
     '[data-content-search-unit-key*="user"]', '[data-content-search-unit-key*="assistant"]',
     'article[data-testid^="conversation-turn"]', '[data-turn-id]', '[data-turn-key]',
-    'main article', 'main .markdown', '[data-testid="user-message"]'
+    'main article', 'main .markdown', '[data-testid="user-message"]', '[data-testid="ai-message"]',
+    '[data-content="user-message"]', '[data-content="ai-message"]', '.fui-ChatMyMessage', '.fui-ChatMessage'
   ];
   const excluded = 'nav,[role="toolbar"],[hidden],[aria-hidden="true"],[data-isc4],[id^="isc4-"]';
   const count = (root, selector) => {

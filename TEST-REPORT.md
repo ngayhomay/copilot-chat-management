@@ -1,6 +1,13 @@
+# ISC4 Chat Exporter 3.2.0 — 2026-12-14
+
+- Built the primary extension on Windows with Bun 1.4.3 and a frozen lockfile. Packaging verified all 12 ZIP entries. Seven release integrity tests passed.
+- The Node suite passed, including 13 Microsoft OAuth cases with simulated consent and Graph responses.
+- `uv run --offline tests/extension_checks.py --channel msedge` and `--channel chromium` passed on Edge 159 and Chromium 145. The tests use the unpacked MV3 build, a temporary browser profile and synthetic pages. They check setup, sign-in with a simulated consent response, profile verification, disconnect, visible Copilot capture, search, export, backup and Notion workflows. The tests capture desktop and narrow layouts in `tests/browser-evidence/current/`.
+- A real work or school sign-in, current Copilot tenant markup and live Notion writes remain unverified. See [manual test steps](HUONG-DAN-VI.txt). The older reports below refer to different product versions.
+
 # ISC4 Chat Exporter 3.1.5 — Edge root pages and session discovery
 
-## Current verification — 2026-12-11
+## Historical verification — 2026-12-11
 
 - Frozen Bun 1.4.3 build passed. Package, runtime, manifest and generated
   userscript/extension agree on 3.1.5; JS/TXT copies are byte-identical.

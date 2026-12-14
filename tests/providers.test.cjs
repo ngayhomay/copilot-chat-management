@@ -16,7 +16,7 @@ test('registry has exact host/path coverage and honest capabilities', async () =
     const provider = providerForId(fixture.id);
     assert.equal(provider.capabilities.messages, 'visible-only');
     assert.equal(provider.capabilities.history, 'unknown');
-    assert.equal(provider.capabilities.readConversation, fixture.id === 'chatgpt');
+    assert.equal(provider.capabilities.readConversation, false);
     assert.equal(provider.capabilities.listHistory, false);
     assert.equal(provider.capabilities.delete, false);
     assert.equal(provider.capabilities.liveVerified, false);

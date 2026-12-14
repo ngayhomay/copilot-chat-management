@@ -20,3 +20,23 @@ test('navigation during DOM capture cannot save a snapshot under the previous ta
   const {result,data}=await capture(changes);assert.equal(result.ok,false);assert.match(result.error,/changed during capture/);assert.equal(data['isc4.library.v1'],undefined);
  }
 });
+
+test('Microsoft account status works without tabs and is available only to extension pages', async () => {
+  let listener;
+  const storage = {async get(){return {};}, async setAccessLevel(){}};
+  const root = 'chrome-extension://test/';
+  const redirectUri = 'https://test.chromiumapp.org/m365';
+  global.chrome = {
+    storage: {local:storage, session:storage},
+    runtime: {id:'test', getURL:()=>root, onMessage:{addListener(fn){listener=fn;}}},
+    identity: {getRedirectURL:()=>redirectUri},
+  };
+  await import('../extension/background.js?m365-standalone');
+  const message = {type:'isc4.m365.status'};
+  for (const sender of [{id:'foreign',url:root+'workspace.html'}, {id:'test',url:'https://copilot.cloud.microsoft/'}]) {
+    assert.equal(listener(message, sender, ()=>assert.fail('Unexpected reply')), false);
+  }
+  const send = request => new Promise(resolve=>listener(request,{id:'test',url:root+'workspace.html'},resolve));
+  assert.deepEqual(await send(message), {ok:true,status:{clientId:null,connected:false,displayName:null,expiresAt:null,redirectUri}});
+  assert.equal((await send({type:'isc4.m365.manage'})).ok, false);
+});

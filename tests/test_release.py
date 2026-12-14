@@ -16,13 +16,12 @@ class ReleaseEvidenceTests(unittest.TestCase):
         self.temporary = tempfile.TemporaryDirectory(prefix='isc4-release-test-')
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
-        self.version = '3.1.2'
+        self.version = '3.2.0'
         self.info_path = self.root / 'dist/isc4-extension/build-info.json'
         paths = ['package.json', 'bun.lock', 'LICENSE', 'THIRD-PARTY-NOTICES.txt',
-                 'scripts/build.js', 'scripts/package-release.py', 'src/main.js', 'extension/manifest.json',
-                 'licenses/KaTeX-LICENSE.txt', 'dist/isc4-extension/background.js',
-                 'dist/isc4-extension/m365-session.js',
-                 f'ISC4-Chat-Exporter-{self.version}.user.js', f'ISC4-Chat-Exporter-{self.version}.txt']
+                 'scripts/build.js', 'scripts/package-release.py', 'extension/m365-auth.js', 'extension/manifest.json',
+                 'licenses/KaTeX-LICENSE.txt']
+        paths.extend('dist/isc4-extension/' + name for name in release.EXTENSION_FILES)
         for name in paths:
             self.write(name, name)
         inputs = release.build_input_paths(self.root)
@@ -46,7 +45,7 @@ class ReleaseEvidenceTests(unittest.TestCase):
         release.verify_build(self.root, self.version)
 
     def test_changed_source_or_output_is_rejected(self):
-        for name in ('src/main.js', 'dist/isc4-extension/background.js'):
+        for name in ('extension/m365-auth.js', 'dist/isc4-extension/background.js'):
             with self.subTest(name=name):
                 self.write(name, 'changed after build')
                 with self.assertRaisesRegex(SystemExit, 'Stale or changed'):
@@ -68,12 +67,20 @@ class ReleaseEvidenceTests(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, 'missing or invalid'):
             release.verify_build(self.root, self.version)
 
-    def test_missing_session_capture_evidence_is_rejected(self):
-        name = 'dist/isc4-extension/m365-session.js'
+    def test_missing_auth_ui_evidence_is_rejected(self):
+        name = 'dist/isc4-extension/m365-ui.css'
         del self.info['outputs'][name]
         (self.root / name).unlink()
         self.save_info()
-        with self.assertRaisesRegex(SystemExit, 'M365 session capture build evidence missing'):
+        with self.assertRaisesRegex(SystemExit, 'Extension build evidence incomplete'):
+            release.verify_build(self.root, self.version)
+
+    def test_legacy_bundle_even_with_evidence_is_rejected(self):
+        name = 'dist/isc4-extension/m365-session.js'
+        self.write(name, 'legacy bundle')
+        self.info['outputs'].update(self.hashes([name]))
+        self.save_info()
+        with self.assertRaisesRegex(SystemExit, 'unexpected'):
             release.verify_build(self.root, self.version)
 
     def test_unsafe_path_and_invalid_hash_are_rejected(self):
@@ -82,7 +89,7 @@ class ReleaseEvidenceTests(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, 'unsafe path'):
             release.verify_build(self.root, self.version)
         del self.info['inputs']['../outside.txt']
-        self.info['inputs']['src/main.js'] = 'invalid'
+        self.info['inputs']['extension/m365-auth.js'] = 'invalid'
         self.save_info()
         with self.assertRaisesRegex(SystemExit, 'invalid SHA-256'):
             release.verify_build(self.root, self.version)

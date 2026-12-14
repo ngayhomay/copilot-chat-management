@@ -1,0 +1,43 @@
+#m365-account .account-content,
+#m365-config {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding-block: 8px;
+  overflow-wrap: anywhere;
+}
+#m365-status {
+  font-weight: 600;
+}
+#m365-status::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+#m365-status.connected::before {
+  background: #219662;
+}
+#m365-config label {
+  margin-top: 4px;
+  font-weight: 600;
+  font-size: 13px;
+}
+#m365-config input {
+  min-width: 0;
+  width: 100%;
+  font: 12px/1.5 ui-monospace, Consolas, monospace;
+}
+#m365-redirect {
+  background: var(--soft);
+}
+#m365-error {
+  color: var(--danger);
+}
+#m365-error:empty,
+#m365-copy-result:empty {
+  display: none;
+}

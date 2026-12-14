@@ -1,12 +1,12 @@
-# ISC4 Chat Exporter 3.1.5 implementation contract
+# ISC4 Chat Exporter 3.2.0 implementation contract
 
 Confirmed product: ISC4 Chat Exporter, owner minh8356, GitHub ngayhomay.
-Primary artifact: MV3 extension with an owned workspace/sidepanel. Existing M365
-userscript remains a compatibility artifact; third-party notices remain intact.
-
-The M365 browser-session integration keeps credentials in the owning page frame,
-validates the active account/resource/freshness on explicit use, and returns only
-capture-presence flags to the background. Native JWT discovery includes successful resource HTTP headers and bounded page cache scanning; opaque JWE stays tied to an opened ChatHub. Per-account selection uses the independently resolved active identity. M365 management on the five exact page hosts is independent of DOM conversation matching. The direct userscript runs in the top document only; MV3 supports permitted embedded frames. Local session status uses fixed enums and never imports credentials or calls the history API. Rejected credentials stay quarantined across account switches; losing a previously resolved identity suspends requests and invalidates deletion guards. See [the M365 session integration contract](M365-BROWSER-3.1.3.md).
+The MV3 extension opens a dedicated M365 section on any tab. Microsoft sign-in
+uses an operator-configured, public Entra application ID and an interactive
+PKCE flow. Only the worker calls Graph /me with delegated User.Read.
+An active connection means a verified profile with an unexpired session.
+It grants no application permission for tenant history. Saved M365 history
+searches captured or imported documents in this browser profile.
 
 ## Document exchanged by collectors, library and exporters
 
@@ -35,9 +35,7 @@ capture-presence flags to the background. Native JWT discovery includes successf
 Allowed roles: user, assistant, system, tool, unknown. Coverage messages:
 visible-only, api-response, imported. History remains unknown unless the actual
 adapter has explicit exhaustive evidence (no new adapter claims it by default).
-From3.1, explicit ChatGPT current-conversation reads add
-`coverage.conversation: "active-branch"`; raw includes the returned mapping tree.
-This does not imply exhaustive account history or readable rendering of other branches.
+Existing library entries may retain API response coverage from older versions.
 All schemas are parsed at entry, URLs restricted to http/https for remote assets.
 Stable selected IDs must match exactly; ambiguous text similarity never selects.
 Explicit visible capture never substitutes API evidence. A tab URL change during
@@ -50,9 +48,8 @@ capture prevents saving. Nested collections retain original message provenance.
 - `src/providers/registry.js`: platform registry, matching, explicit capabilities.
 - `src/providers/capture.js`: explicit visible DOM acquisition, returns document shape.
   Runs in page context on explicit capture, no arbitrary background URL fetch.
-- `src/providers/observer.js` / `api.js`: passive bounded read-response evidence
-  and strict normalization; only exact same-conversation route matches can win
-  over DOM capture. No request tokens, pagination/replay or full-history claim.
+- `extension/m365-auth.js` and `extension/m365-ui.js` handle the Microsoft profile
+  and its controls. Account status is independent of conversation capture.
 - `src/export/markdown.js`: toMarkdown(document, {includeThinking, includeMetadata}).
 - `src/export/html.js`: renderDocument(document, options) returns safe complete HTML.
 - `src/export/math.js`: offline KaTeX MathML with trust disabled; no CDN/fonts.
@@ -72,7 +69,7 @@ changes are new snapshots; hash collisions cannot suppress different content.
 
 ## Delivery and verification
 
-Build extension to dist/isc4-extension and ZIP, plus branded M365 userscript.
+Build extension to dist/isc4-extension and package the verified extension ZIP.
 Core tests import real modules. Browser tests use fixtures and a real unpacked
 extension; no live account or real Notion write. Verify PDF via actual Chromium
 print output and DOCX/asset ZIP contents, PNG image bytes and sanitizer behavior.
