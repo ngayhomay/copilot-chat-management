@@ -1,41 +1,71 @@
-ISC4 Chat Exporter 3.1.5
-Chủ sản phẩm: minh8356. GitHub: ngayhomay.
+ISC4 Chat Exporter 3.2.0 — Kiểm tra trên Edge hoặc Chrome
 
-CÀI BẢN CHÍNH
-Chạy bun run build. Mở chrome://extensions hoặc edge://extensions, bật Developer mode, chọn Load unpacked và chọn dist/isc4-extension. Chrome tối thiểu 116 hoặc Chromium tương thích.
-Nếu có ISC4-Chat-Exporter-3.1.5-extension.zip cục bộ, giải nén rồi chọn thư mục chứa manifest.json và các bundle. Trên Edge dùng edge://extensions, kiểm tra phiên bản 3.1.5 và đúng thư mục đã build/giải nén. Không chọn source extension/: build sinh đăng ký capture và bundle ở dist/isc4-extension. Build/đóng gói không tự publish.
-Mở ISC4, chọn tab hội thoại, bấm Capture current tab để lưu nội dung. Với M365 kể cả root https://m365.cloud.microsoft/, popup có M365 session / history tools để mở phiên/lịch sử; workspace có M365 history tools. Full workspace mở giao diện đầy đủ.
+Bạn có thể làm các bước 1–3 ngay khi có thư mục đã build hoặc file ZIP.
+Bước 4 kiểm tra riêng đăng nhập Microsoft của ISC4.
 
-NÂNG CẤP
-Backup library trước. Build lại, bấm Reload tại trang extensions rồi tải lại trang chat.
-Tắt bản ISC4/userscript exporter cũ trước khi mở M365 history tools để tránh giao diện/hook trùng; giữ dữ liệu thư viện. Không cần tắt bảo mật Edge hoặc chia sẻ token.
-Nếu chọn userscript M365 độc lập, mở Tampermonkey Create a new script hoặc sửa bản ISC4 cũ, thay toàn bộ mã bằng ISC4-Chat-Exporter-3.1.5.user.js hoặc ISC4-Chat-Exporter-3.1.5.txt, Save, chỉ bật một bản rồi reload M365. Đây là userscript có metadata, không phải bookmarklet; hai file giống hệt nhau. Userscript chỉ chạy ở document chính; nếu phiên ở iframe, dùng MV3 hoặc mở app Copilot dự định dùng ở tab riêng. Chọn extension hoặc ISC4 userscript, không chạy cả hai cùng lúc. Bản 2.3 được lưu lịch sử dưới source/.
+1. Cài hoặc cập nhật
 
-THU THẬP VÀ THƯ VIỆN
-16 adapter DOM độc lập chỉ lấy nội dung đang render, không tải toàn bộ lịch sử API. Thinking chỉ có khi đã hiển thị. Chưa xác minh trên tài khoản thật; không cam kết ngang các API loader của nguồn khảo sát 4.5.1.
-Chọn message, sắp thứ tự và gộp các snapshot cục bộ. Remove local copy không xóa hội thoại trên website.
-Import ISC4 JSON/library, M365 archive v1, ChatGPT mapping được hỗ trợ và Markdown/TXT. Chưa có HTML import. Import không khôi phục lịch sử server.
+- Nếu có thư viện cũ, sao lưu trước khi đổi bản cài. Tắt các bản ISC4
+  và userscript cũ khác để tránh mở nhầm giao diện.
+- Dùng dist/isc4-extension nếu bạn đang ở thư mục dự án đã build.
+  Nếu dùng ISC4-Chat-Exporter-3.2.0-extension.zip, giải nén trước.
+- Mở edge://extensions hoặc chrome://extensions, bật Developer mode.
+  Chọn Load unpacked và trỏ tới thư mục chứa manifest.json đã build.
+  Nếu đã cài đúng thư mục vừa cập nhật, bấm Reload trên thẻ ISC4.
+- Kiểm tra phiên bản 3.2.0. Tải lại các tab chat cũ.
 
-XUẤT
-Markdown semantic không chứa HTML bố cục chat. HTML an toàn, ảnh là link, toán giữ TeX.
-Print / Save as PDF dùng hộp in cục bộ của trình duyệt, không tự tải PDF.
-DOCX chỉnh sửa được nhưng ảnh là link, toán là TeX và nội dung lồng phức tạp bị làm phẳng. PNG là snapshot chữ, không nhúng media.
-Assets ZIP tải theo yêu cầu và quyền được cấp; xem manifest cho mục đã lưu, chưa tải và lỗi.
-Notion dùng API chính thức, token chỉ giữ trong trusted extension session storage. Người dùng đọc, preview và xác nhận tạo page. Không cookie clipper, tự đồng bộ hay tự retry ghi. Đọc thiếu có cảnh báo.
+2. Mở M365 và lưu hội thoại
 
-M365 HISTORY TOOLS
-Đây là workflow quản lý M365 riêng, không phải khả năng xóa của các adapter DOM.
-ISC4 có khám phá phiên native qua HTTP, cache phù hợp và WebSocket ChatHub, không cần cài companion. Sau cài/nâng cấp, reload tab M365 trước khi mở/gửi chat; mở một chat bằng tài khoản cần dùng, gửi tin nhắn bình thường rồi mở M365 history tools. Browser session status và Check session status (local only) chỉ kiểm tra cục bộ, không import token hay gửi request API. Ready chỉ nghĩa capture có thể thử; bấm Use browser session token chủ động để xác minh bằng request lịch sử chỉ-đọc. Credential phải khớp origin/tài khoản/resource/thời hạn. JWE opaque vẫn cần socket ChatHub gắn đúng tài khoản và giới hạn tuổi capture gốc 5 phút; đây không phải expiry đã giải mã.
-Kho GM_getValue/GM_setValue riêng của donor Tampermonkey không phải page localStorage. Donor báo captured không làm ISC4 đọc được kho đó; dùng khám phá native của ISC4, không copy/gửi token. Profile page localStorage tương thích do browser companion tạo chỉ là fallback tùy chọn.
-Sau hết tuổi capture hoặc lỗi 401, hoàn tất sign-in/quyền nếu cần, reload trang M365 rồi mở/gửi chat để ISC4 thấy hoạt động HTTP/cache mới hoặc socket mới, kiểm tra status và bấm Use browser session token lần nữa. Quét lại cùng JWT hoặc gửi tin nhắn qua socket cũ không bảo đảm capture/token mới; reload không bảo đảm Microsoft cấp token khác. Làm mới status hoặc import lại không bỏ chặn token đã bị từ chối trong phiên công cụ hiện tại. Không tự import, tự gia hạn credential hay tự tiếp tục xóa.
-Observer MV3 chạy trong các frame M365 được hỗ trợ; userscript giữ @noframes và chỉ chạy ở tài liệu chính. Extension ưu tiên frame chính có capture, hoặc duy nhất một document M365 có capture; nhiều ứng viên bị từ chối. Frame được chọn phải nhận diện được tài khoản; iframe nhỏ/ẩn có thể làm UI khó dùng. Khi cần, mở Copilot dự định dùng ở tab riêng, reload và thử lại. Không chuyển token xuyên origin về frame chính. Profile companion tương thích đã có là fallback tùy chọn. ISC4 không lưu token vào extension storage/clipboard/log, không giữ chat template, gửi localhost hay reset sign-in. Kiểm tra phiên không tự tiếp tục xóa và không chứng minh toàn bộ lịch sử.
-Prune all rồi Accept một lần sẽ bắt đầu xóa, không đọc nội dung và không backup. Đọc số ID và Scope trước Accept; known IDs không bảo đảm toàn bộ lịch sử. Prune bỏ qua bộ lọc và dòng đang tick. Cancel không xóa; Stop after current dừng sau request hiện tại.
-Delete selected giữ review trên 10 records, kiểm tra nội dung, hai xác nhận và backup tùy chọn. Lỗi hoặc kết quả POST không rõ sẽ dừng, không tự gửi lại. Không có chức năng xóa ở provider khác.
+- Từ tab bất kỳ, bấm biểu tượng ISC4 → M365 Copilot.
+  Bạn sẽ thấy Account & Session và Saved M365 history.
+  Nếu thấy Microsoft sign-in needs setup, bạn vẫn làm được bước này.
+- Bấm Open Copilot, đăng nhập trên trang web và mở một hội thoại có tin nhắn.
+  Trong chính tab chat đó, bấm ISC4 → Save visible chat.
+  ISC4 sẽ mở bản vừa lưu. So sánh nội dung và số tin nhắn với trang web.
+- Nếu không thấy nút lưu, chọn More tools → Choose a conversation tab.
+  Chọn tab chat ở Conversation tab rồi bấm Save visible messages.
+  Một trang chủ chưa có hội thoại sẽ không có tin nhắn để lưu.
+- Nếu trang đã hiện tin nhắn nhưng lưu vẫn lỗi, vào Capture conversation,
+  chọn đúng tab rồi mở Troubleshoot capture → Download diagnostics.
+  Tệp chẩn đoán ghi số lượng phần tử trên trang.
 
-DỮ LIỆU VÀ KIỂM THỬ
-Archive/library không mã hóa. Giữ riêng backup, token, cookie và nội dung chat. Kết quả theo phiên bản ở TEST-REPORT.md; số đếm cũ không xác nhận bản mới hoặc tenant thật.
-Bản3.1.5 đạt350 kiểm thử module,6 integrity release,35 M365 compatibility;45/45 MV3 và8/8 userscript runtime trên mỗi Chromium145 và Edge158. Xem TEST-REPORT.md. Thao tác cài Tampermonkey và tenant thật chưa kiểm chứng.
-Checklist tenant thật chỉ-đọc ở docs/M365-BROWSER-3.1.3.md hiện là NOT RUN. Chỉ ghi version/trình duyệt, trạng thái cục bộ và kết quả API tổng quát; không gửi token, cookie, URL socket, ID account/tenant, log mạng hay nội dung chat. Bằng chứng CI/artifact 3.1.3 trong tài liệu là lịch sử, không xác nhận 3.1.5.
-Không phân phối code, dịch vụ hoặc assets SaveAI. Giữ LICENSE và THIRD-PARTY-NOTICES.txt theo nghĩa vụ pháp lý.
-Chi tiết: README.md, docs/USAGE.md, docs/ARCHITECTURE.md và docs/README.en.md. docs/ISC4-RELEASE-3.1.2.md là ghi chú migration lịch sử.
-GitHub: https://github.com/ngayhomay/copilot-chat-management
+3. Tìm lại, xuất và sao lưu
+
+- Mở M365 Copilot → Saved M365 history. Tìm theo tiêu đề ở ô
+  Search saved M365 conversations. Mở kết quả và chọn vài tin nhắn.
+- Vào Export → Export format → Readable Markdown → Export selected.
+  Mở tệp .md và đối chiếu với các tin nhắn đã chọn.
+- Vào Library & Backup → Backup library. Giữ riêng tệp JSON này.
+  Dùng Import files khi cần nhập thư viện từ bản cài khác.
+
+Saved M365 history chỉ liệt kê hội thoại M365 đã lưu hoặc nhập vào ISC4
+trong hồ sơ trình duyệt này. Reload saved history đọc lại thư viện.
+Đăng nhập hoặc đổi tài khoản Microsoft không đồng bộ lịch sử trên máy chủ
+và không xóa các bản đã lưu. Remove local copy chỉ xóa bản trong ISC4.
+
+4. Kiểm tra tài khoản Microsoft của cơ quan hoặc trường học
+
+- Mở M365 Copilot → Account & Session → Set up Microsoft.
+  Trong Advanced settings, chọn Copy redirect URI.
+- Người quản lý ứng dụng mở Microsoft Entra ID → App registrations.
+  Dùng ứng dụng ISC4 của tổ chức hoặc đăng ký ứng dụng mới với lựa chọn
+  Multiple Entra ID tenants. Trong Authentication → Add Redirect URI,
+  chọn Single-page application (SPA), dán đúng URI vừa sao chép và lưu.
+  Kiểm tra quyền Microsoft Graph → Delegated permissions → User.Read.
+- Sao chép Application (client) ID công khai từ Overview vào ô cùng tên
+  trong ISC4, bấm Save settings. Bạn không cần tạo client secret.
+- Chọn Sign in with Microsoft. Đăng nhập rồi bấm Check connection.
+  Khi thành công, bạn sẽ thấy Connected, tên tài khoản và thời điểm hết hạn.
+- Để ngắt kết nối, chọn Advanced settings → Disconnect. Cấu hình ứng dụng
+  vẫn được giữ. Có thể đăng nhập lại bằng Sign in with Microsoft.
+
+Nếu tổ chức chưa có ứng dụng phù hợp, hãy nhờ người quản lý ứng dụng
+cấu hình theo bước 4. Nếu Microsoft báo URI không khớp, đối chiếu URI trong
+Advanced settings với URI loại SPA trong Entra, bao gồm phần /m365.
+
+Gửi kết quả test
+
+Ghi phiên bản trình duyệt và ISC4, bước đã thử, kết quả mong đợi và thực tế.
+Ví dụ “Edge, ISC4 3.2.0, bước 2, mở được M365 nhưng lưu được 0 tin nhắn”.
+Chỉ gửi thông báo lỗi đã che thông tin riêng tư. Không gửi nội dung chat,
+bản sao thư viện, token, cookie, URL đăng nhập hoặc thông tin tài khoản.

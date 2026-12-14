@@ -23,7 +23,7 @@ const definitions = [
 
 export const PROVIDERS = Object.freeze(definitions.map(([id, name, hosts, path]) => Object.freeze({
   id, name, hosts: Object.freeze(hosts), path,
-  capabilities: Object.freeze({ captureVisible: true, readConversation: id === 'chatgpt', listHistory: false,
+  capabilities: Object.freeze({ captureVisible: true, readConversation: false, listHistory: false,
     assets: true, delete: false, captureMethod: 'dom', messages: 'visible-only', history: 'unknown',
     thinking: 'only-if-rendered', liveVerified: false }),
 })));

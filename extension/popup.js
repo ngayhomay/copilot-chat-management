@@ -1,46 +1,48 @@
-import { isM365ManagementUrl, matchProvider } from "../src/providers/registry.js";
+import { matchProvider } from "../src/providers/registry.js";
+import { unwrapRpcResult } from "./rpc.js";
 
 const status = document.getElementById("status");
-async function activeTab() {
-  const [tab] = await chrome.tabs.query({active: true, currentWindow: true});
-  if (!tab?.id) throw new Error("Open a supported conversation tab first.");
-  return tab;
-}
-document.getElementById("capture").addEventListener("click", async event => {
-  event.target.disabled = true; status.textContent = "Capturing the current page…";
-  try {
-    const tab = await activeTab();
-    if (isM365ManagementUrl(tab.url || "") && !matchProvider(tab.url || "")) {
-      status.textContent = "This M365 page is a session/history shell. Choose M365 session / history tools, or open a visible Copilot conversation before capturing.";
-      event.target.disabled = false;
-      return;
+const capture = document.getElementById("capture");
+const sidePanel = document.getElementById("sidepanel");
+
+function onClick(button, action) {
+  button.addEventListener("click", async () => {
+    button.disabled = true;
+    status.textContent = "";
+    try {
+      await action();
+      window.close();
+    } catch (error) {
+      status.textContent = error.message || "Could not open the workspace. Try again.";
+      button.disabled = false;
     }
-    const result = await chrome.runtime.sendMessage({type: "isc4.capture", tabId: tab.id});
-    if (!result.ok) throw new Error(result.error);
-    await chrome.tabs.create({url: chrome.runtime.getURL("workspace.html") + "#" + encodeURIComponent(result.document.id)});
-    window.close();
-  } catch (error) { status.textContent = error.message; event.target.disabled = false; }
+  });
+}
+
+function openWorkspace(suffix) {
+  return chrome.tabs.create({url: chrome.runtime.getURL("workspace.html") + suffix});
+}
+
+// The workspace is available from any tab, including browser and extension pages.
+for (const button of document.querySelectorAll("[data-section]")) {
+  onClick(button, () => openWorkspace("?section=" + button.dataset.section));
+}
+
+chrome.tabs.query({active: true, currentWindow: true}).then(([tab]) => {
+  if (!tab?.id) return;
+  if (chrome.sidePanel?.open) {
+    sidePanel.hidden = false;
+    onClick(sidePanel, () => chrome.sidePanel.open({tabId: tab.id}));
+  }
+  if (!matchProvider(tab.url || "")) return;
+  capture.hidden = false;
+  onClick(capture, async () => {
+    status.textContent = "Saving visible messages…";
+    const result = unwrapRpcResult(await chrome.runtime.sendMessage({
+      type: "isc4.capture", mode: "visible", tabId: tab.id,
+    }));
+    await openWorkspace("#" + encodeURIComponent(result.document.id));
+  });
+}).catch(() => {
+  status.textContent = "To save a chat, choose its tab under More tools.";
 });
-document.getElementById("manage-m365").addEventListener("click", async event => {
-  const button = event.currentTarget;
-  button.disabled = true;
-  status.textContent = "Opening M365 session / history tools…";
-  try {
-    const tab = await activeTab();
-    if (!isM365ManagementUrl(tab.url || "")) throw new Error("Open the intended M365 Copilot tab first.");
-    const result = await chrome.runtime.sendMessage({type: "isc4.m365.manage", tabId: tab.id});
-    if (!result.ok) throw new Error(result.error);
-    await chrome.tabs.update(tab.id, {active: true});
-    window.close();
-  } catch (error) { status.textContent = error.message; button.disabled = false; }
-});
-document.getElementById("workspace").addEventListener("click", () => chrome.tabs.create({url: chrome.runtime.getURL("workspace.html")}));
-document.getElementById("sidepanel").addEventListener("click", async () => {
-  try { const tab = await activeTab(); await chrome.sidePanel.open({tabId: tab.id}); window.close(); }
-  catch (error) { status.textContent = error.message; }
-});
-activeTab().then(tab => {
-  const supported = isM365ManagementUrl(tab.url || "");
-  document.getElementById("manage-m365").hidden = !supported;
-  if (supported) status.textContent = "Use M365 session / history tools to check the browser session. Capture current tab saves visible conversation messages.";
-}).catch(error => { status.textContent = error.message; });

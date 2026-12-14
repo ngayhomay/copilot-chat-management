@@ -161,7 +161,7 @@ export async function capturePage(providerId) {
     messages.push({ id: occurrence ? `${base}-${occurrence + 1}` : base, role,
       model: node.getAttribute('data-model') || '', createdAt: node.querySelector('time[datetime]')?.getAttribute('datetime') || '', blocks });
   }
-  if (!messages.length) throw new Error('No visible conversation messages found for this provider. Wait until the conversation is visible, then retry. If it is already visible, use Diagnose capture and send the structural JSON file.');
+  if (!messages.length) throw new Error('No visible conversation messages found. Open a chat and wait for the messages to appear. If they are already visible, try Capture conversation → Troubleshoot capture.');
   return { format: 'isc4-chat-document', schemaVersion: 1, id: `${providerId}:${hash(url.origin + url.pathname + url.search)}`,
     provider: providerId, title: document.title || 'Conversation', url: url.href, capturedAt: new Date().toISOString(),
     coverage: { messages: 'visible-only', history: 'unknown' }, messages };

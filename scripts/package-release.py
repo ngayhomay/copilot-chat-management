@@ -47,102 +47,51 @@ def verify_build(root: Path, version: str) -> None:
                 raise SystemExit(f'Stale or changed build file: {name}. Run bun run build.')
     if set(info['inputs']) != build_input_paths(root):
         raise SystemExit('Build source inventory changed. Run bun run build.')
-    if 'dist/isc4-extension/m365-session.js' not in info['outputs']:
-        raise SystemExit('M365 session capture build evidence missing. Run bun run build.')
-    actual_outputs = {p.relative_to(root).as_posix() for p in extension.rglob('*') if p.is_file() and p.name != 'build-info.json'}
-    actual_outputs.update({f'ISC4-Chat-Exporter-{version}.user.js', f'ISC4-Chat-Exporter-{version}.txt'})
-    if set(info['outputs']) != actual_outputs:
+    expected_outputs = {f'dist/isc4-extension/{name}' for name in EXTENSION_FILES}
+    if set(info['outputs']) != expected_outputs:
+        raise SystemExit('Extension build evidence incomplete or unexpected. Run bun run build.')
+    actual_outputs = {p.relative_to(root).as_posix() for p in extension.rglob('*') if p.is_file() and p != extension / 'build-info.json'}
+    if expected_outputs != actual_outputs:
         raise SystemExit('Built output inventory changed. Rebuild in a clean output directory.')
+
+
+EXTENSION_FILES = {
+    'manifest.json', 'background.js', 'workspace.html', 'workspace.js', 'workspace.css',
+    'popup.html', 'popup.js', 'popup.css', 'm365-ui.css', 'LICENSE',
+    'THIRD-PARTY-NOTICES.txt', 'licenses/KaTeX-LICENSE.txt',
+}
 
 
 def main() -> None:
     root = Path(__file__).resolve().parent.parent
-    scripts = sorted(root.glob('ISC4-Chat-Exporter-*.user.js'))
-    if len(scripts) != 1:
-        raise SystemExit('Expected exactly one current userscript at the project root.')
-    script = scripts[0]
-    payload = script.read_bytes()
-    metadata = re.search(rb'^// @version\s+(\d+\.\d+\.\d+)\s*$', payload, re.MULTILINE)
-    if metadata is None:
-        raise SystemExit('Userscript version metadata is missing or invalid.')
-    version = metadata[1].decode('ascii')
-    if json.loads((root / 'package.json').read_text(encoding='utf-8'))['version'] != version:
-        raise SystemExit('Package version and userscript metadata disagree.')
-    text_copy = root / f'ISC4-Chat-Exporter-{version}.txt'
-    if script.name != f'ISC4-Chat-Exporter-{version}.user.js':
-        raise SystemExit('Userscript filename and metadata version disagree.')
-    if text_copy.read_bytes() != payload:
-        raise SystemExit('The userscript and TXT copy must be byte-identical.')
-    if re.search(rb'\bEXPORTER_VERSION\s*=\s*"' + version.encode() + rb'"', payload) is None:
-        raise SystemExit('Runtime version and userscript metadata disagree.')
+    version = json.loads((root / 'package.json').read_text(encoding='utf-8'))['version']
+    if not re.fullmatch(r'\d+\.\d+\.\d+', version):
+        raise SystemExit('Invalid version.')
     verify_build(root, version)
-
-    names = [
-        script.name, text_copy.name, 'README.md', 'HUONG-DAN-VI.txt',
-        'CONTRIBUTING.md', 'CHANGELOG.md', 'TEST-REPORT.md', 'LICENSE',
-        'THIRD-PARTY-NOTICES.txt', 'DESIGN.md',
-    ]
-    files = {name: (root / name).read_bytes() for name in names}
-    for directory in ('docs', 'src', 'scripts', 'extension', 'licenses', 'tests', '.github'):
-        for path in sorted((root / directory).rglob('*')):
-            if not path.is_file() or '__pycache__' in path.parts:
-                continue
-            if 'current' in path.relative_to(root / directory).parts:
-                continue
-            relative = path.relative_to(root).as_posix()
-            if relative.startswith('tests/browser-evidence/') or relative.startswith('tests/release-evidence/2.') or relative in ('tests/node-results.tap', 'tests/browser-results.txt'):
-                continue
-            files[relative] = path.read_bytes()
-    files['package.json'] = (root / 'package.json').read_bytes()
-    files['bun.lock'] = (root / 'bun.lock').read_bytes()
-    files['SHA256SUMS.txt'] = ''.join(
-        f'{sha256(data).hexdigest()}  {name}\n'
-        for name, data in sorted(files.items())
-    ).encode('utf-8')
-
     output = root / 'dist'
-    output.mkdir(exist_ok=True)
     extension_dir = output / 'isc4-extension'
-    manifest = json.loads((extension_dir / 'manifest.json').read_text(encoding='utf-8'))
+    extension_files = {name: (extension_dir / name).read_bytes() for name in sorted(EXTENSION_FILES)}
+    manifest = json.loads(extension_files['manifest.json'])
     if manifest['name'] != 'ISC4 Chat Exporter' or manifest['version'] != version:
         raise SystemExit('Built extension identity/version mismatch.')
-    extension_files = {p.relative_to(extension_dir).as_posix(): p.read_bytes() for p in sorted(extension_dir.rglob('*')) if p.is_file()}
-    extension_zip = output / f'ISC4-Chat-Exporter-{version}-extension.zip'
-    with ZipFile(extension_zip, 'w', compression=ZIP_STORED) as bundle:
-        for name, data in extension_files.items():
-            info = ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0)); info.external_attr = 0o100644 << 16
-            bundle.writestr(info, data)
-    with ZipFile(extension_zip) as bundle:
-        if bundle.testzip() is not None or any(bundle.read(name) != data for name, data in extension_files.items()):
-            raise SystemExit('Built extension ZIP verification failed.')
-    for name, data in extension_files.items():
-        files['isc4-extension/' + name] = data
-    files['SHA256SUMS.txt'] = ''.join(f'{sha256(data).hexdigest()}  {name}\n' for name, data in sorted(files.items()) if name != 'SHA256SUMS.txt').encode('utf-8')
-    archive = output / f'ISC4-Chat-Exporter-{version}-full.zip'
+    if manifest.get('content_scripts') or 'identity' not in manifest['permissions']:
+        raise SystemExit('Expected an on-demand extension with Microsoft sign-in.')
+    archive = output / f'ISC4-Chat-Exporter-{version}-extension.zip'
     with ZipFile(archive, 'w', compression=ZIP_STORED) as bundle:
-        for name, data in sorted(files.items()):
+        for name, data in extension_files.items():
             info = ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+            info.create_system = 3  # Encode the same Unix file mode on Windows and CI.
             info.external_attr = 0o100644 << 16
             bundle.writestr(info, data)
     with ZipFile(archive) as bundle:
-        if bundle.testzip() is not None or set(bundle.namelist()) != set(files):
+        if bundle.testzip() is not None or set(bundle.namelist()) != EXTENSION_FILES:
             raise SystemExit('ZIP integrity or file inventory check failed.')
-        for name, data in files.items():
+        for name, data in extension_files.items():
             if bundle.read(name) != data:
                 raise SystemExit(f'ZIP entry differs from its source: {name}')
-
-    assets = {script.name: payload, text_copy.name: payload}
-    for name, data in assets.items():
-        (output / name).write_bytes(data)
-    assets[archive.name] = archive.read_bytes()
-    assets[extension_zip.name] = extension_zip.read_bytes()
-    checksums = ''.join(
-        f'{sha256(data).hexdigest()}  {name}\n'
-        for name, data in sorted(assets.items())
-    )
-    (output / 'SHA256SUMS.txt').write_text(checksums, encoding='utf-8', newline='\n')
-    print(f'Verified {len(files)} ZIP entries and {len(assets)} release assets for {version}.')
-    print(f'ZIP SHA-256: {sha256(assets[archive.name]).hexdigest()}')
+    checksum = f'{sha256(archive.read_bytes()).hexdigest()}  {archive.name}\n'
+    (output / 'SHA256SUMS.txt').write_text(checksum, encoding='utf-8', newline='\n')
+    print(f'Verified {len(extension_files)} extension files. SHA-256: {checksum.strip()}')
 
 
 if __name__ == '__main__':

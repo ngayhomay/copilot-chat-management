@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.2.0 - M365 workspace, 2026-12-14
+
+- Open M365 Copilot from any tab. Show one account action at a time, with a separate saved history search and a shortcut to capture visible messages.
+- Verify a work or school profile through an operator-configured Microsoft Entra app with PKCE and delegated Graph User.Read.
+- Keep the existing library, document selection, export formats and explicit Notion API operations. Group advanced and removal actions under disclosures.
+- Ship one extension ZIP. This replaces the previous userscript and browser-session tools. Server history loading, remote deletion, passive API capture, ChatGPT API loading and Notion web session discovery are unavailable in this build.
+
 ## 3.1.5 - Edge root pages and native session discovery, 2026-12-11
 
 - Open M365 session/history tools from exact-host root and portal tabs in the popup/workspace; capture rendered Copilot cloud root and locale-root conversations.

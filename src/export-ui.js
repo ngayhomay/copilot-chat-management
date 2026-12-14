@@ -30,7 +30,7 @@ export function installExportUI(core) {
     mode: "live", imported: [], extra: new Map(),
     selected: new Set(), rowStatus: new Map(), busy: false, stop: false,
     listEmpty: false, listComparison: null, listCoverage: "unknown", listWarnings: [], lastFailures: [], importSerial: 0,
-    opened: false, preview: null, report: null, sourceArchives: [], reportOnlySources: new Set(),
+    opened: false, accountBlocked: true, preview: null, report: null, sourceArchives: [], reportOnlySources: new Set(),
     activeRun: null, deleteSession: null, lastDeleteReport: null, deleteWorking: false,
     deleteError: "", deleteErrorCode: null, deleteGeneration: 0, reviewedViews: new Set(), deletePreviewId: null, accountEpoch: 0
   };
@@ -52,12 +52,13 @@ export function installExportUI(core) {
   function button(id, text, handler, cls) {
     const node = el("button", {id, type: "button", class: cls || ""}, text);
     node.addEventListener("click", () => {
-      Promise.resolve().then(handler).catch(error => status(friendlyError(error), true));
+      Promise.resolve().then(() => { if (!node.disabled) return handler(); }).catch(error => status(friendlyError(error), true));
     });
     return node;
   }
   function status(text, error) {
     if (!statusNode) return;
+    statusNode.hidden = !text;
     statusNode.textContent = text;
     statusNode.className = "status" + (error ? " error" : "");
     if (error) refreshBrowserSessionStatus();
@@ -66,21 +67,33 @@ export function installExportUI(core) {
     waiting: "Waiting for a chat connection or sign-in token. Reload this M365 tab, open a Copilot chat, then check session status.",
     ready: "Ready to check — choose Use browser session token.",
     expired: "Capture expired. Reload this M365 tab, open a Copilot chat, then choose Use browser session token.",
-    unavailable: "Capture unavailable. Reload this M365 tab, open a Copilot chat, then check session status.",
+    unavailable: "The local account check is unavailable. You can still open a backup on this device.",
     rejected: "Credential rejected. Reload this M365 tab and open a Copilot chat to capture a fresh session, then choose Use browser session token.",
-    "account-unverified": "Account not verified in this frame. Complete sign-in in the intended Copilot tab, then check session status.",
-    "account-mismatch": "Capture belongs to a different account. Reload the intended Copilot account and open a chat, then choose Use browser session token.",
+    "account-unverified": "ISC4 can’t verify the account in this tab. You may still be signed in to Copilot. Check your account in Copilot or open a local backup.",
+    "account-mismatch": "The accounts don’t match. Live history is paused. Check your account in Copilot or open a local backup.",
     invalid: "Capture could not be validated. Reload this M365 tab and open a Copilot chat to capture a fresh session."
   };
   function refreshBrowserSessionStatus() {
-    let session;
-    try { session = typeof core.browserSessionStatus === "function" ? core.browserSessionStatus() : null; }
-    catch { /* A local status check must not prevent use of the tools. */ }
-    const value = session && Object.hasOwn(browserSessionMessages, session.state) ? session.state : "unavailable";
+    let value;
+    try { value = core.browserSessionStatus?.()?.state; }
+    catch { /* Keep local archives available even if the status check fails. */ }
+    if (typeof value !== "string" || !Object.hasOwn(browserSessionMessages, value)) value = "unavailable";
+    return showBrowserSessionStatus(value);
+  }
+  function showBrowserSessionStatus(value) {
+    const wasBlocked = state.accountBlocked;
+    state.accountBlocked = ["account-unverified", "account-mismatch", "unavailable"].includes(value);
     const node = shadow?.getElementById("browser-session-status");
-    if (node) {
+    if (node && node.dataset.state !== value) {
       node.textContent = browserSessionMessages[value];
       node.setAttribute("data-state", value);
+    }
+    if (state.accountBlocked !== wasBlocked) {
+      if (state.accountBlocked) {
+        if (state.mode === "live") status("");
+        clearLivePreview();
+      }
+      renderRows();
     }
     return {state: value};
   }
@@ -107,6 +120,7 @@ export function installExportUI(core) {
   }
   function allRows() {
     if (state.mode === "archive") return state.imported;
+    if (state.accountBlocked) return [];
     const summaries = new Map(state.extra);
     for (const chat of core.getSummaries()) {
       if (chat && chat.conversationId) summaries.set(String(chat.conversationId), chat);
@@ -169,6 +183,7 @@ export function installExportUI(core) {
     if (!visible.length) {
       const cell = el("td", {colspan: 7, class: "empty"}, state.mode === "archive"
         ? "Open a backup JSON file to restore its contents in this viewer."
+        : state.accountBlocked ? "Live history is paused. Choose Open backup / Restore locally to view a saved file."
         : "No IDs discovered yet. Load history, or open a saved conversation in Copilot and scan the page.");
       const tr = el("tr"); tr.append(cell); tableBody.append(tr);
     }
@@ -191,18 +206,24 @@ export function installExportUI(core) {
     selectAll.checked = visible.length > 0 && selectedVisible === visible.length;
     selectAll.indeterminate = selectedVisible > 0 && selectedVisible < visible.length;
     selectAll.disabled = state.busy || !visible.length;
-    const deleteSelected = shadow.getElementById("delete-selected");
-    const pruneAll = shadow.getElementById("prune-all");
-    const exportAll = shadow.getElementById("export-all-review");
-    if (deleteSelected) deleteSelected.disabled = state.busy || state.mode !== "live" || !selectedTotal;
-    if (pruneAll) pruneAll.disabled = state.busy || state.mode !== "live";
-    if (exportAll) exportAll.disabled = state.busy || state.mode !== "live";
-    if (deleteModeSelect) deleteModeSelect.disabled = state.busy || state.mode !== "live";
+    const liveDisabled = state.busy || state.accountBlocked;
+    for (const id of ["load-history", "check-auth", "import-browser-session", "list-profile", "compare-profiles",
+      "test-no-thread", "inspect-list-result", "scan-page", "add-current", "max-chats"]) {
+      shadow.getElementById(id).disabled = liveDisabled;
+    }
+    for (const id of ["export-selected", "export-visible", "retry-failed"]) {
+      shadow.getElementById(id).disabled = state.busy || (state.mode === "live" && state.accountBlocked);
+    }
+    const reviewDisabled = liveDisabled || state.mode !== "live";
+    shadow.getElementById("delete-selected").disabled = reviewDisabled || !selectedTotal;
+    shadow.getElementById("prune-all").disabled = reviewDisabled;
+    shadow.getElementById("export-all-review").disabled = reviewDisabled;
+    deleteModeSelect.disabled = reviewDisabled;
     renderDiscovery();
   }
   function setBusy(value) {
     state.busy = value;
-    for (const id of ["load-history", "check-auth", "import-browser-session", "refresh-browser-session", "list-profile", "compare-profiles", "test-no-thread", "inspect-list-result", "scan-page", "add-current", "export-selected", "export-visible", "export-all-review", "retry-failed", "import-button", "live-tab", "archive-tab", "delete-selected", "prune-all"]) {
+    for (const id of ["refresh-browser-session", "import-button", "live-tab", "archive-tab"]) {
       const node = shadow.getElementById(id);
       if (node) node.disabled = value;
     }
@@ -212,7 +233,6 @@ export function installExportUI(core) {
     importInput.disabled = value;
     shadow.getElementById("retry-failed").hidden = !state.lastFailures.length;
     filterInput.disabled = value;
-    shadow.getElementById("max-chats").disabled = value;
     for (const node of shadow.querySelectorAll("#chat-rows input[type=checkbox], #chat-rows button")) node.disabled = value;
     updateCount();
     if (!value) refreshBrowserSessionStatus();
@@ -245,7 +265,7 @@ export function installExportUI(core) {
     status("Added the current conversation ID. Its complete response will be requested when exporting.");
   }
   async function loadHistory() {
-    if (state.busy) return;
+    if (state.busy || state.accountBlocked) return;
     state.stop = false; setBusy(true);
     setMode("live");
     const requested = Number(shadow.getElementById("max-chats").value);
@@ -317,7 +337,7 @@ export function installExportUI(core) {
   }
   function renderDiscovery() {
     if (!discoveryArea) return;
-    discoveryArea.hidden = state.mode !== "live" || (!state.listEmpty && !state.listComparison);
+    discoveryArea.hidden = state.accountBlocked || state.mode !== "live" || (!state.listEmpty && !state.listComparison);
     if (discoveryArea.hidden) return;
     const total = allRows().length;
     discoveryArea.replaceChildren(el("strong", {}, "History discovery / known-ID recovery"),
@@ -350,7 +370,7 @@ export function installExportUI(core) {
     }
   }
   async function checkAuthentication() {
-    if (state.busy) return;
+    if (state.busy || state.accountBlocked) return;
     setBusy(true); state.stop = false;
     const epoch = state.accountEpoch;
     status("Checking sign-in with read-only requests. This does not renew tokens or delete conversations.");
@@ -371,7 +391,7 @@ export function installExportUI(core) {
     } finally { setBusy(false); renderRows(); }
   }
   async function importBrowserSession() {
-    if (state.busy) return;
+    if (state.busy || state.accountBlocked) return;
     try {
       const candidate = core.importBrowserSession();
       status(candidate.expiresAt
@@ -380,8 +400,16 @@ export function installExportUI(core) {
       refreshBrowserSessionStatus();
       await checkAuthentication();
     } catch (error) {
+      if (error?.code === "BROWSER_SESSION_ACCOUNT_MISMATCH") {
+        showBrowserSessionStatus("account-mismatch");
+        return;
+      }
+      if (["ACCOUNT_UNVERIFIED", "AMBIGUOUS_ACCOUNT"].includes(error?.code)) {
+        showBrowserSessionStatus("account-unverified");
+        return;
+      }
       status("Browser session could not be used: " + friendlyError(error), true);
-    } finally { refreshBrowserSessionStatus(); }
+    }
   }
   function authRecoveryHelp(box) {
     box.append(el("p", {class: "notice"},
@@ -423,8 +451,16 @@ export function installExportUI(core) {
       }), fallback: true};
     }
   }
+  function clearLivePreview() {
+    if (state.preview && state.imported.some(row => row.record === state.preview)) return;
+    state.preview = null;
+    previewArea.hidden = true;
+    shadow.getElementById("preview-content").textContent = "";
+  }
   async function showPreview(row) {
+    const epoch = state.accountEpoch;
     const result = await resolveRecord(row, false);
+    if (!row.record && (epoch !== state.accountEpoch || state.accountBlocked)) return;
     state.preview = result.record;
     previewArea.hidden = false;
     shadow.getElementById("preview-title").textContent = row.summary.chatName || row.id;
@@ -1166,12 +1202,13 @@ export function installExportUI(core) {
       button("diagnostics", "Diagnostics", diagnostics),
       button("download-logs", "Download logs", downloadLogs));
     const browserSessionRow = el("div", {class: "row notice", "aria-label": "Browser session"});
-    browserSessionRow.append(button("import-browser-session", "Use browser session token", importBrowserSession),
+    const sessionButton = button("import-browser-session", "Use browser session token", importBrowserSession);
+    sessionButton.setAttribute("aria-describedby", "browser-session-status");
+    browserSessionRow.append(sessionButton,
       button("refresh-browser-session", "Check session status (local only)", refreshBrowserSessionStatus),
       el("span", {id: "browser-session-status", role: "status", "aria-live": "polite", "data-state": "waiting"}, browserSessionMessages.waiting),
-      el("span", {id: "browser-session-help", class: "muted"}, "Browser capture checks this tab's chat connections and Microsoft sign-in session. Ready means a local token is available; choose Use browser session token to check access. Waiting does not by itself mean you are signed out."));
-    statusNode = el("div", {id: "status", class: "status", role: "status", "aria-live": "polite"},
-      "Open an existing chat in Copilot if the history request needs an active session.");
+      el("span", {id: "browser-session-help", class: "muted"}, "The local check does not contact Microsoft or confirm access to your history."));
+    statusNode = el("div", {id: "status", class: "status", role: "status", "aria-live": "polite", hidden: true});
     const tabs = el("div", {class: "tabs", role: "tablist"});
     const liveTab = button("live-tab", "Copilot conversations", () => setMode("live"));
     liveTab.setAttribute("role", "tab");
@@ -1253,6 +1290,7 @@ export function installExportUI(core) {
     core.subscribe(event => {
       if (event.type === "reset" || event.type === "account" || event.type === "account-change") {
         state.accountEpoch++;
+        showBrowserSessionStatus("account-unverified");
         if (state.activeRun) {
           state.stop = true;
           state.listWarnings = ["The active account changed during this operation. Further requests were stopped."];
@@ -1262,8 +1300,7 @@ export function installExportUI(core) {
           state.deleteError = "The active account changed. This deletion review has been cancelled.";
           renderDeleteReview();
         }
-        state.preview = null; previewArea.hidden = true;
-        shadow.getElementById("preview-content").textContent = "";
+        clearLivePreview();
         state.extra.clear();
         for (const key of state.selected) if (key.startsWith("live:")) state.selected.delete(key);
         state.rowStatus.clear(); state.listCoverage = "unknown"; state.listComparison = null; state.listEmpty = false;
@@ -1275,17 +1312,20 @@ export function installExportUI(core) {
   function open() {
     panel.hidden = false;
     const session = refreshBrowserSessionStatus();
-    if (!state.opened) {
-      state.opened = true;
+    const firstOpen = !state.opened;
+    state.opened = true;
+    if (firstOpen && !state.accountBlocked) {
       let diagnostics;
       try { diagnostics = core.diagnostics(); } catch { /* Keep the explicit session guidance if credentials are unknown. */ }
       const hasUsableCredentials = diagnostics?.capturedAuthCount > 0 || diagnostics?.usableCacheTokens > 0;
       const needsExplicitSession = ["ready", "rejected", "expired", "account-mismatch", "invalid"].includes(session.state);
       if (!needsExplicitSession || hasUsableCredentials) {
         loadHistory().catch(error => status(friendlyError(error), true));
-      } else status(browserSessionMessages[session.state]);
+      }
     }
-    filterInput.focus();
+    if (state.accountBlocked && !state.busy) shadow.getElementById("refresh-browser-session").focus();
+    else if (!filterInput.disabled) filterInput.focus();
+    else shadow.getElementById("close-exporter").focus();
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", installUI, {once: true});
   else installUI();
