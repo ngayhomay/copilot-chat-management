@@ -80,6 +80,7 @@ def main() -> None:
     with ZipFile(archive, 'w', compression=ZIP_STORED) as bundle:
         for name, data in extension_files.items():
             info = ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+            info.create_system = 3  # Encode the same Unix file mode on Windows and CI.
             info.external_attr = 0o100644 << 16
             bundle.writestr(info, data)
     with ZipFile(archive) as bundle:
